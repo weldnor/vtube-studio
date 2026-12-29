@@ -79,6 +79,9 @@ hear themselves through your speakers.
 The picture takes longer to reach Zoom than the sound, so the lips would be late. "Audio delay" of the virtual microphone holds the voice back.
 By default it is the measured delay of the picture minus that of the sound. If the voice is still early, make it bigger; if it is late, smaller.
 
+When the voice is later than the picture, "Audio delay" cannot help. "Video delay" of the virtual camera in the same list holds the picture
+back instead. It is 0 until you change it, and the preview is not delayed.
+
 ## Privacy
 
 The sound nodes open the microphone only while you have turned on something that needs it:

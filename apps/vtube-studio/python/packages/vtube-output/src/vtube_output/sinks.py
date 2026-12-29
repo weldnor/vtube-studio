@@ -15,6 +15,7 @@ from .environment import find_problem, instructions
 log = logging.getLogger("vtube.output")
 
 HOST = "127.0.0.1"
+MAX_DELAY_MS = 1000.0  # the waiting frames are kept in memory
 Frame = npt.NDArray[np.uint8]
 
 
@@ -60,6 +61,8 @@ class Mode:
     file: str = field(default="", compare=False)
     # The video gets the sound of the application. Only when the user asked for it.
     has_sound: bool = False
+    # How long a frame waits before it is sent. Another delay does not open the output again.
+    delay_ms: float = field(default=0.0, compare=False)
 
     @property
     def shape(self) -> tuple[int, int, int]:
@@ -80,9 +83,16 @@ class Mode:
         has_sound = message.get("sound", False)
         if not isinstance(has_sound, bool):
             raise ValueError("'sound' must be true or false")  # noqa: TRY004
+        delay = message.get("delay_ms", 0.0)
+        if isinstance(delay, bool) or not isinstance(delay, int | float):
+            raise ValueError("'delay_ms' must be a number")  # noqa: TRY004
+        if not 0 <= delay <= MAX_DELAY_MS:
+            raise ValueError(f"'delay_ms' must be from 0 to {MAX_DELAY_MS:g}")
         try:
             size = int(message["width"]), int(message["height"])
-            mode = cls(*size, float(message["fps"]), device, is_transparent, file, has_sound)
+            mode = cls(
+                *size, float(message["fps"]), device, is_transparent, file, has_sound, float(delay)
+            )
         except (KeyError, TypeError, ValueError) as error:
             raise ValueError(f"bad output settings: {error!r}") from error
         if min(mode.width, mode.height, mode.fps) <= 0:

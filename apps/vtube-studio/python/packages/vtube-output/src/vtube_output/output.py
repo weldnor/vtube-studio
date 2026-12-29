@@ -6,6 +6,7 @@ import logging
 import socket
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from typing import Any
 
@@ -71,6 +72,8 @@ class Channel:
         self._wanted: Mode | None = None  # None is closed
         self._mode: Mode | None = None
         self._latest: tuple[Frame, int] | None = None
+        # Frames that wait for the delay of the mode: when each came, the frame and its timestamp.
+        self._waiting: deque[tuple[float, Frame, int]] = deque()
         self._transfer: list[float] = []
         self._listener: SoundSink | None = None  # the open sink, when it takes sound
         self._thread = threading.Thread(target=self._run, name=f"output-{output_id}", daemon=True)
@@ -92,6 +95,14 @@ class Channel:
             if mode is None or frame.shape != mode.shape:
                 return  # a frame from before the settings changed
             self._transfer.append(transfer_us)
+            self._waiting.append((time.perf_counter(), frame, timestamp_us))
+            self._take_due(mode)
+
+    def _take_due(self, mode: Mode) -> None:
+        """Make the freshest frame that has waited long enough the latest one. Needs the lock."""
+        came_before = time.perf_counter() - mode.delay_ms / 1000
+        while self._waiting and self._waiting[0][0] <= came_before:
+            _, frame, timestamp_us = self._waiting.popleft()
             self._latest = (frame, timestamp_us)
 
     def hear(self, samples: Samples, timestamp_us: int, sequence: int) -> None:
@@ -121,6 +132,10 @@ class Channel:
                     same = sink is not None and mode == self._mode
                     if not same:
                         self._mode = mode
+                        if mode is None or (
+                            self._waiting and self._waiting[0][1].shape != mode.shape
+                        ):
+                            self._waiting.clear()
                         if self._latest and (mode is None or self._latest[0].shape != mode.shape):
                             self._latest = None
                 if sink and not same:
@@ -208,6 +223,7 @@ class Channel:
                 with self._condition:
                     if self._stopped or self._requested:
                         return
+                    self._take_due(mode)
                     latest = self._latest
                 is_new = latest is not None and latest[1] != last_timestamp
                 now = time.perf_counter()

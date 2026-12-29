@@ -6,6 +6,8 @@ signal output_toggled(id: String, on: bool)
 signal retry_requested(id: String)
 ## In ms, or `Session.AUTO_DELAY`.
 signal audio_delay_chosen(delay: float)
+## In ms.
+signal video_delay_chosen(delay: float)
 
 const STATE_TEXTS: Dictionary = {
 	Session.OutputState.OFF: "Off",
@@ -42,6 +44,8 @@ class Row:
 ## Of the virtual microphone, so that the voice matches the lips.
 var delay_field := SpinBox.new()
 var auto_delay := CheckBox.new()
+## Of the virtual camera, for a voice that is later than the picture.
+var video_delay_field := SpinBox.new()
 ## Id from `Session.OUTPUTS` -> Row.
 var rows: Dictionary = {}
 
@@ -57,6 +61,7 @@ func _init() -> void:
 	add_child(_empty)
 	for id: String in Session.OUTPUTS:
 		rows[id] = _create_row(id)
+	_add_video_delay(rows[Session.VIRTUAL_CAMERA])
 	_add_delay(rows[Session.VIRTUAL_MICROPHONE])
 
 
@@ -74,6 +79,10 @@ func show_audio_delay(chosen: float, measured: float) -> void:
 	auto_delay.text = "Automatic (%d ms)" % roundi(measured)
 	delay_field.editable = not is_auto
 	delay_field.set_value_no_signal(measured if is_auto else chosen)
+
+
+func show_video_delay(delay: float) -> void:
+	video_delay_field.set_value_no_signal(delay)
 
 
 func show_output(id: String, output: Session.Output) -> void:
@@ -95,6 +104,23 @@ func show_output(id: String, output: Session.Output) -> void:
 		if id == Session.VIRTUAL_MICROPHONE and address in output.error:
 			page = address
 	row.card.show_page(page, PAGES.get(page, ""))
+
+
+func _add_video_delay(row: Row) -> void:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 12)
+	var title := AppTheme.label("Video delay", 13)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(title)
+	video_delay_field.max_value = Session.MAX_VIDEO_DELAY_MS
+	video_delay_field.suffix = "ms"
+	video_delay_field.tooltip_text = "Holds the picture back when the voice is later. The preview is not delayed"
+	video_delay_field.value_changed.connect(
+		func(value: float) -> void: video_delay_chosen.emit(value)
+	)
+	line.add_child(video_delay_field)
+	row.add_child(line)
+	row.move_child(line, -2)  # above the border
 
 
 func _add_delay(row: Row) -> void:

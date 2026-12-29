@@ -27,6 +27,8 @@ const DEFAULTS: Dictionary = {
 	"virtual_camera": "",
 	# Of the virtual microphone in ms, or `Session.AUTO_DELAY`.
 	"audio_delay": -1.0,
+	# Of the virtual camera in ms.
+	"video_delay": 0.0,
 	# Name of a camera -> `Tracking.neutral`.
 	"neutral_poses": {},
 	# The panel under the scene, see `BottomPanel.state`.
@@ -98,6 +100,9 @@ static func check(key: String, value: Variant) -> String:
 	elif key == "audio_delay":
 		if not ParamSpec.is_number(value) or value != -1.0 and (value < 0.0 or value > 1000.0):
 			return "setting 'audio_delay' must be from 0 to 1000, or -1 for the measured one"
+	elif key == "video_delay":
+		if not ParamSpec.is_number(value) or value < 0.0 or value > 1000.0:
+			return "setting 'video_delay' must be from 0 to 1000"
 	elif typeof(value) != typeof(default):
 		return "setting '%s' must be %s" % [key, type_string(typeof(default))]
 	elif key == "captures_folder" and value != "" and not (value as String).is_absolute_path():
@@ -179,7 +184,7 @@ func needs_restart(key: String, running: Variant) -> bool:
 static func _normalize(key: String, value: Variant) -> Variant:
 	if key in PORT_KEYS:
 		return int(value)
-	if key in ["interface_scale", "audio_delay"]:
+	if key in ["interface_scale", "audio_delay", "video_delay"]:
 		return float(value)
 	if key in ["neutral_poses", "bottom_panel"]:
 		return (value as Dictionary).duplicate(true)

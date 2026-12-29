@@ -580,6 +580,13 @@ func opened_microphone() -> Array:
 	)
 
 
+func camera_delay() -> float:
+	var opened := output.of_type("open").filter(
+		func(m: Dictionary) -> bool: return m["output"] == CAMERA
+	)
+	return opened[-1]["delay_ms"] if not opened.is_empty() else -1.0
+
+
 func test_virtual_microphone_needs_a_voice_output() -> void:
 	await start()
 	session.start_output(MICROPHONE)
@@ -618,6 +625,10 @@ func test_virtual_microphone() -> void:
 	check(
 		await until(func() -> bool: return opened_microphone()[-1]["delay_ms"] == 25.0), "by hand"
 	)
+
+	session.set_video_delay(130.0)
+	check(await until(func() -> bool: return camera_delay() == 130.0), "video delay")
+	check_eq(session.output(CAMERA).state, Session.OutputState.ON, "the camera stays on")
 
 	model.remove_nodes(["view"])
 	session.apply(model.project)

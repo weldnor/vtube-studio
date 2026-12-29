@@ -308,3 +308,45 @@ def test_every_os_has_instructions() -> None:
     assert "OBS Studio 30" in instructions("darwin")
     assert "OBS Studio" in instructions("win32")
     assert "exclusive_caps=1" in instructions("linux")
+
+
+@pytest.mark.usefixtures("precise_timers")
+def test_delayed_frames_come_later_and_in_order(running: Running) -> None:
+    client = Client(running.output.port)
+    settings = {"type": "open", "output": "out", "width": 64, "height": 36, "fps": 30}
+
+    def open_with(delay: float) -> None:
+        client.sock.sendall(pack_control({**settings, "delay_ms": delay}))
+        client.expect("ack")
+
+    open_with(130)
+    sent: dict[int, float] = {}
+    for value in range(100, 130):
+        sent[value] = time.perf_counter()
+        client.send(value, value)
+        time.sleep(1 / 30)
+    time.sleep(0.3)
+    sink = running.sinks[0]
+    values = [value for _, value in sink.frames if value >= 100]
+    assert values == sorted(values)
+    assert values[-1] == 129
+    first: dict[int, float] = {}
+    for at, value in sink.frames:
+        first.setdefault(value, at)
+    waited = [first[value] - at for value, at in sent.items() if value in first]
+    assert len(waited) >= 25  # the rest fell between two ticks, as without the delay
+    assert min(waited) >= 0.129
+    assert np.median(waited) == pytest.approx(0.13, abs=0.035)
+
+    open_with(0)
+    client.send(200, 200)
+    time.sleep(0.1)
+    assert sink.frames[-1][1] == 200
+    assert len(running.sinks) == 1  # another delay does not open the camera again
+    client.close()
+
+
+@pytest.mark.parametrize("delay", [-1, 1001, "130", True])
+def test_bad_delay(delay: object) -> None:
+    with pytest.raises(ValueError, match="delay_ms"):
+        Mode.from_control({"width": 64, "height": 36, "fps": 30, "delay_ms": delay})

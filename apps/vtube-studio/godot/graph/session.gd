@@ -27,6 +27,8 @@ const RECORDING := "recording"
 ## `audio_delay` that follows the measured latencies.
 const AUTO_DELAY := -1.0
 const MAX_AUDIO_DELAY_MS := 1000.0
+## The output process keeps the frames of this time in memory.
+const MAX_VIDEO_DELAY_MS := 1000.0
 ## The automatic delay moves only by more than this: every change of it is heard.
 const DELAY_STEP_MS := 15.0
 
@@ -89,6 +91,8 @@ var camera_override := ""
 var virtual_camera := ""
 ## Delay of the virtual microphone in ms from the settings, or `AUTO_DELAY`.
 var audio_delay := AUTO_DELAY
+## Delay of the virtual camera in ms from the settings, for a voice that is later than the picture.
+var video_delay := 0.0
 ## The next recording gets the sound of `AudioOutput` too.
 var record_sound := false
 ## How much later than the sound the picture leaves, as measured last.
@@ -222,6 +226,15 @@ func set_audio_delay(delay: float) -> void:
 	if output(VIRTUAL_MICROPHONE).state in [OutputState.STARTING, OutputState.ON]:
 		_open_output(VIRTUAL_MICROPHONE)
 	audio_delay_changed.emit()
+
+
+## The virtual camera that is on is not opened again, so a call does not lose it.
+func set_video_delay(delay: float) -> void:
+	if delay == video_delay:
+		return
+	video_delay = delay
+	if output(VIRTUAL_CAMERA).state in [OutputState.STARTING, OutputState.ON]:
+		_open_output(VIRTUAL_CAMERA)
 
 
 func current_audio_delay() -> float:
@@ -619,8 +632,10 @@ func _open_output(id: String) -> void:
 		message["file"] = _captures_start()
 		if current.has_sound:
 			message["sound"] = true
-	elif id == VIRTUAL_CAMERA and virtual_camera != "":
-		message["device"] = virtual_camera
+	elif id == VIRTUAL_CAMERA:
+		message["delay_ms"] = video_delay
+		if virtual_camera != "":
+			message["device"] = virtual_camera
 	if _output_ready:
 		_output.send_control(message)
 	output_changed.emit(id)

@@ -134,6 +134,12 @@ func setup(tracker_port: int, output_port: int) -> void:
 			if error != "":
 				Dialogs.show_message(self, error)
 	)
+	editor.outputs.video_delay_chosen.connect(
+		func(delay: float) -> void:
+			var error := settings.set_value("video_delay", delay)
+			if error != "":
+				Dialogs.show_message(self, error)
+	)
 	editor.captures.sound_toggled.connect(
 		func(on: bool) -> void:
 			var error := settings.set_value("record_sound", on)
@@ -152,7 +158,7 @@ func setup(tracker_port: int, output_port: int) -> void:
 			editor.outputs.show_audio_delay(session.audio_delay, session.measured_delay)
 	)
 	for key: String in [
-		"audio_delay", "record_sound", "interface_scale", "camera", "microphone", "virtual_camera", "projects_folder", "captures_folder",
+		"audio_delay", "video_delay", "record_sound", "interface_scale", "camera", "microphone", "virtual_camera", "projects_folder", "captures_folder",
 		"bottom_panel"
 	]:
 		apply_setting(key)
@@ -184,6 +190,9 @@ func apply_setting(key: String) -> void:
 			editor.captures.show_record_sound(value)
 		"audio_delay":
 			session.set_audio_delay(value)
+		"video_delay":
+			session.set_video_delay(value)
+			editor.outputs.show_video_delay(value)
 		"projects_folder":
 			start.show_folder(value)
 		"captures_folder":

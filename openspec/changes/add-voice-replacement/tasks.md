@@ -10,7 +10,7 @@
 - [ ] 2.3 MeanVC2 behind it. Check: the words are as clear as in task 1.1, and its latency is in design.md.
 - [ ] 2.4 "Automatic" and the choice by hand. Check: tests with a fast, a slow and a missing GPU, and that the model does not change by itself while it works.
 - [ ] 2.5 Download of the runtime and of the models that are used after consent, with checksums. Check: tests with a local server for a good, a damaged and an interrupted file.
-- [ ] 2.6 "Video delay" of the virtual camera. Check: a test with a fake camera gets the frames later by the delay and in order.
+- [x] 2.6 "Video delay" of the virtual camera. Check: a test with a fake camera gets the frames later by the delay and in order.
 - [ ] 2.7 "Voice changer" node: capture, conversion, playback, and the voice unchanged when it cannot work. Check: graph tests with a fake process; the FPS with the real one is in design.md.
 - [ ] 2.8 Ready voices with previews and their attribution. Check: a test that every voice has numbers for both models, a source and a license.
 - [ ] 2.9 A voice from a file, with a check of the recording. Check: tests with a good, a short and a silent file, for both models.
