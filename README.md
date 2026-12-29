@@ -19,6 +19,9 @@ The webcam picture in the screenshots is drawn. The 3D character is Godette by S
 
 ## Quick start
 
+Ready-made files for Windows, macOS and Linux are on the [releases page](https://github.com/weldnor/vtube-studio/releases):
+they need only a webcam and a graphics card, see [Single-file build](docs/building.md#download). To run from source:
+
 You need a webcam, a graphics card with Vulkan, Direct3D 12 or Metal, [Git](https://git-scm.com/), [uv](https://docs.astral.sh/uv/),
 [Godot 4.7](https://godotengine.org/download/archive/4.7.2-stable/) and a virtual camera: [OBS Studio](https://obsproject.com/) on Windows
 and macOS, `v4l2loopback` on Linux. [Installation](docs/installation.md) has the commands for each system, the setup of the virtual camera and troubleshooting.

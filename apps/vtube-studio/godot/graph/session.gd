@@ -74,6 +74,10 @@ class Output:
 	var error := ""
 	## Only for the recording. It keeps the choice of its start: another one would begin a new file.
 	var has_sound := false
+	## What the output process can install to repair the error, or an empty string.
+	var installable := ""
+	## Progress of the installation, or an empty string.
+	var installing := ""
 
 
 var live := LiveGraph.new()
@@ -295,6 +299,15 @@ func stop_output(id: String) -> void:
 	if id == RECORDING:
 		_closing_video = _outputs[id].device
 	_outputs.erase(id)
+	output_changed.emit(id)
+
+
+## Installs the driver that a failed output needs, then opens the output again.
+func install_driver(id: String) -> void:
+	if not _output_ready or output(id).installable == "" or output(id).installing != "":
+		return
+	_outputs[id].installing = "Preparing the installation."
+	_output.send_control({"type": "install_driver", "output": _outputs[id].channel})
 	output_changed.emit(id)
 
 
@@ -641,6 +654,8 @@ func _open_output(id: String) -> void:
 	if current.state != OutputState.ON:
 		current.state = OutputState.STARTING
 		current.error = ""
+		current.installable = ""
+		current.installing = ""
 	var message := {"type": "open", "output": current.channel}
 	if id == VIRTUAL_MICROPHONE:
 		message.merge({"kind": "audio", "device": "", "delay_ms": current_audio_delay()})
@@ -757,7 +772,11 @@ func _on_output_control(message: Dictionary) -> void:
 			if _outputs.has(id):
 				_outputs[id].state = OutputState.FAILED
 				_outputs[id].error = text
+				_outputs[id].installable = str(message.get("installable", ""))
 				output_changed.emit(id)
+		"driver":
+			if _outputs.has(id) and _outputs[id].state == OutputState.FAILED:
+				_on_driver(id, str(message.get("state", "")), str(message.get("message", "")))
 		"watched":
 			if _outputs.has(id):
 				_outputs[id].is_watched = bool(message.get("watched", true))
@@ -794,6 +813,22 @@ func _measure_delay(stats: Dictionary) -> void:
 	if audio_delay < 0.0:
 		_open_output(VIRTUAL_MICROPHONE)
 	audio_delay_changed.emit()
+
+
+func _on_driver(id: String, state: String, text: String) -> void:
+	var failed: Output = _outputs[id]
+	if state == "installing":
+		failed.installing = text
+	elif state == "installed" and text == "":
+		_open_output(id)
+		return
+	else:
+		# The user has to do something: after a failure, or the last step on macOS.
+		failed.installing = ""
+		failed.error = text
+		if state == "installed":
+			failed.installable = ""
+	output_changed.emit(id)
 
 
 func _set_analysis_error(analysis: String, text: String) -> void:

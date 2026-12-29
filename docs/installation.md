@@ -17,7 +17,7 @@ On every system you also need:
 - **[Git](https://git-scm.com/)** to get the code.
 - **About 1 GB of disk space** and a network connection for the installation and the first start.
 
-A [single-file build](building.md) needs only the webcam, the graphics card and the virtual camera.
+A [single-file build](building.md#download) needs only the webcam and the graphics card, it can install the virtual camera itself.
 
 ## 1. Install the programs
 
@@ -54,6 +54,9 @@ for example as `~/.local/bin/godot`.
 If Godot is somewhere else, give its location with `--godot <path>` or in the `GODOT` environment variable.
 
 ## 2. Set up the virtual camera
+
+The application can do this: when the driver is missing, turning on "Virtual camera" shows an "Install" button (on Linux, with `apt` only).
+To do it yourself:
 
 - **Windows and macOS:** start OBS once, press "Start Virtual Camera", then "Stop Virtual Camera", and close OBS.
   On macOS, allow the system extension when the system asks for it.

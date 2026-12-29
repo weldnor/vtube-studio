@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from vtube_launcher import bundle
+from vtube_launcher.__main__ import find_godot
 
 
 def test_sources_run_modules_with_python() -> None:
@@ -62,3 +63,13 @@ def test_the_build_contains_every_module() -> None:
     for module in bundle.MODULES:
         assert f'"{module}.__main__"' in text, module
         assert f'"{module}"' in text, module
+
+
+def test_bundled_godot_goes_before_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GODOT", sys.executable)
+    assert find_godot(None) == sys.executable
+    monkeypatch.setattr(bundle, "bundled_godot", lambda: tmp_path / "vtube-studio.exe")
+    assert find_godot(None) == str(tmp_path / "vtube-studio.exe")
+    assert find_godot(sys.executable) == sys.executable

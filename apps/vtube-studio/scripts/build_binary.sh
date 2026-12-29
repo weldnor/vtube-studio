@@ -59,12 +59,17 @@ from vtube_tracker import models
 for model in models.ALL:
     print(models.fetch_path(model))"
 
-# 3. The version with the commit: the build has no git to ask.
+# 3. The system libraries that a Linux desktop may lack.
+if [ "$system" = linux ]; then
+    uv run --no-sync python "$app/packaging/collect_linux_libraries.py" "$bundle/libraries"
+fi
+
+# 4. The version with the commit: the build has no git to ask.
 uv run --no-sync python -c "
 from vtube_launcher.version import app_version
 print(app_version())" > "$bundle/version.txt"
 
-# 4. One executable.
+# 5. One executable.
 VTUBE_BUNDLE_DIR="$bundle" VTUBE_BINARY_NAME="$name" \
     uv run --no-sync --with "pyinstaller==$PYINSTALLER_VERSION" \
     pyinstaller --noconfirm --clean \
@@ -73,5 +78,6 @@ VTUBE_BUNDLE_DIR="$bundle" VTUBE_BINARY_NAME="$name" \
 
 binary="$app/dist/$name$exe_suffix"
 test -s "$binary"
+"$binary" --check
 version="$("$binary" --version | tr -d '\r')"
 echo "built $version: $binary ($(du -h "$binary" | cut -f1))"

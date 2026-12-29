@@ -7,6 +7,7 @@ import logging
 import signal
 import sys
 
+from . import driver
 from .browser import DEFAULT_BROWSER_PORT, BrowserSource
 from .environment import find_problem
 
@@ -23,14 +24,24 @@ def main() -> int:
         help="port of the page for a Browser source of OBS (default: %(default)s)",
     )
     parser.add_argument("--check", action="store_true", help="check the driver and exit")
+    parser.add_argument("--install", action="store_true", help="install the driver and exit")
     parser.add_argument(
         "--dry-run", action="store_true", help="receive frames and sound without virtual devices"
     )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    if args.install:
+        try:
+            left = driver.install(print) if find_problem() else ""
+        except driver.DriverError as error:
+            print(error, file=sys.stderr)
+            return 1
+        print(left or "The virtual camera driver is installed.")
+        return 0
     problem = None if args.dry_run else find_problem()
     if args.check:
-        print(problem or "The virtual camera driver is installed.")
+        works = "The output works." if args.dry_run else "The virtual camera driver is installed."
+        print(problem or works)
         return 1 if problem else 0
     if problem:
         logging.getLogger("vtube.output").warning("%s", problem)
