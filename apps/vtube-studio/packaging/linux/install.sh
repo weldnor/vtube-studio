@@ -79,20 +79,5 @@ fi
 
 echo "Done. Start vtube-studio from the menu of applications or with $bin/vtube-studio"
 echo "To remove it: \"Uninstall vtube-studio\" in the same menu or $app/uninstall.sh"
-libraries="$(PATH="$PATH:/usr/sbin:/sbin" ldconfig -p 2> /dev/null || true)"
-if [ -n "$libraries" ]; then
-    missing=""
-    for library in libEGL.so.1 libGL.so.1 libGLESv2.so.2 libportaudio.so.2; do
-        case "$libraries" in
-            *"$library"*) ;;
-            *) missing="$missing $library" ;;
-        esac
-    done
-    if [ -n "$missing" ]; then
-        echo
-        echo "Some libraries of the system are missing:$missing"
-        echo "On Ubuntu and Debian: sudo apt install libegl1 libgl1 libgles2 libportaudio2"
-    fi
-fi
 exit 0
 __ARCHIVE__

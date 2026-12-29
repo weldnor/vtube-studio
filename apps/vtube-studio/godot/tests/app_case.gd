@@ -47,9 +47,14 @@ func stop() -> void:
 
 
 static func _remove(path: String) -> void:
-	for file in DirAccess.get_files_at(path):
+	var folder := DirAccess.open(path)
+	if folder == null:
+		return
+	# On Linux and macOS a leading dot hides a file, and a folder with it cannot be removed.
+	folder.include_hidden = true
+	for file in folder.get_files():
 		DirAccess.remove_absolute(path.path_join(file))
-	for child in DirAccess.get_directories_at(path):
+	for child in folder.get_directories():
 		_remove(path.path_join(child))
 	DirAccess.remove_absolute(path)
 

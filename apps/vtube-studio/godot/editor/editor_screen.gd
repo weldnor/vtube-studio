@@ -206,6 +206,7 @@ func _ready() -> void:
 	captures.folder_requested.connect(func() -> void: captures.open_folder(_session.captures_folder))
 	_session.captured.connect(captures.show_captured)
 	outputs.retry_requested.connect(func(id: String) -> void: toggle_output(id, true))
+	outputs.install_requested.connect(_session.install_driver)
 	_session.picture_replaced.connect(_show_picture)
 	_session.output_changed.connect(_on_output_changed)
 	_session.tracker_error_changed.connect(_show_tracker_error)

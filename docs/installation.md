@@ -4,9 +4,8 @@ There are two ways: the installer for Windows and Linux, or [running from the so
 
 ## Install with the installer
 
-You need a webcam, a graphics card with a current driver and a [virtual camera](#2-set-up-the-virtual-camera). The installer brings
-everything else and works for the current user, without administrator rights. Its files are in the artifacts of the
-["Release build"](https://github.com/weldnor/vtube-studio/actions/workflows/release.yml) runs, you can also [build it](building.md).
+You need only a webcam and a graphics card with a current driver. The installer works for the current user, without administrator rights.
+It is on the [releases page](https://github.com/weldnor/vtube-studio/releases), with the checksums in `SHA256SUMS`; you can also [build it](building.md).
 
 | | Windows 10 and 11 | Linux, x86-64 |
 |---|---|---|
@@ -20,8 +19,12 @@ Close the application before you update or remove it. When removing, you are ask
 and the unsaved copies of projects too; by default they stay. Your saved projects are never deleted. The virtual camera and the virtual
 microphone are separate programs and stay installed.
 
-On Linux the build needs a distribution as new as Ubuntu 24.04 and a few system libraries, the installer names the missing ones. On Ubuntu:
-`sudo apt install libegl1 libgl1 libgles2 libportaudio2`.
+- **Virtual camera:** if there is none, turn on "Virtual camera" and press "Install" on the card with the error. The application downloads
+  OBS Studio (Windows, macOS) or installs `v4l2loopback` with `apt` (Ubuntu, Debian) and asks for the rights of an administrator. On macOS you
+  also have to allow the camera extension in System Settings. Other Linux distributions need [their own package](#2-set-up-the-virtual-camera).
+- **Linux:** glibc 2.39 or newer is needed (Ubuntu 24.04, Debian 13, Fedora 40) and a driver of the graphics card with Vulkan.
+- **macOS** (Apple Silicon) has no installer, `vtube-studio-macos-arm64` is the application itself. It is not signed, allow it to run once in
+  the terminal: `chmod +x vtube-studio-macos-arm64 && xattr -d com.apple.quarantine vtube-studio-macos-arm64`.
 
 ## Requirements
 
@@ -75,6 +78,9 @@ for example as `~/.local/bin/godot`.
 If Godot is somewhere else, give its location with `--godot <path>` or in the `GODOT` environment variable.
 
 ## 2. Set up the virtual camera
+
+The application can do this: when the driver is missing, turning on "Virtual camera" shows an "Install" button (on Linux, with `apt` only).
+To do it yourself:
 
 - **Windows and macOS:** start OBS once, press "Start Virtual Camera", then "Stop Virtual Camera", and close OBS.
   On macOS, allow the system extension when the system asks for it.

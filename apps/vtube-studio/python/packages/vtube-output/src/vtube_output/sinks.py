@@ -10,6 +10,7 @@ import numpy as np
 import numpy.typing as npt
 
 from .audio_buffer import Samples
+from .driver import installable
 from .environment import find_problem, instructions
 
 log = logging.getLogger("vtube.output")
@@ -21,6 +22,10 @@ Frame = npt.NDArray[np.uint8]
 
 class OutputError(RuntimeError):
     """The output cannot be opened; the text is shown to the user."""
+
+    def __init__(self, text: str, installable: str = "") -> None:
+        super().__init__(text)
+        self.installable = installable  # what the application can install to repair it
 
 
 class Sink(Protocol):
@@ -113,9 +118,10 @@ class VirtualCamera:
         except (RuntimeError, OSError) as error:
             log.info("pyvirtualcam: %s", error)
             problem = find_problem()
+            can_install = installable()
             if problem is None:
                 problem = f"Cannot open the virtual camera: {error}\n{instructions()}"
-            raise OutputError(problem) from error
+            raise OutputError(problem, can_install) from error
         self.name = str(self._camera.device)
 
     def send(self, frame: Frame, timestamp_us: int = 0) -> None:

@@ -62,12 +62,17 @@ from vtube_tracker import models
 for model in models.ALL:
     print(models.fetch_path(model))"
 
-# 3. The version with the commit: the build has no git to ask.
+# 3. The system libraries that a Linux desktop may lack.
+if [ "$system" = linux ]; then
+    uv run --no-sync python "$app/packaging/collect_linux_libraries.py" "$bundle/libraries"
+fi
+
+# 4. The version with the commit: the build has no git to ask.
 uv run --no-sync python -c "
 from vtube_launcher.version import app_version
 print(app_version())" > "$bundle/version.txt"
 
-# 4. The application: a folder, on macOS one executable.
+# 5. The application: a folder, on macOS one executable.
 VTUBE_BUNDLE_DIR="$bundle" VTUBE_BINARY_NAME="$name" \
     uv run --no-sync --with "pyinstaller==$PYINSTALLER_VERSION" \
     pyinstaller --noconfirm --clean \
@@ -76,11 +81,13 @@ VTUBE_BUNDLE_DIR="$bundle" VTUBE_BINARY_NAME="$name" \
 
 cd "$app"
 version="$(cat "$bundle/version.txt")"
+if [ "$system" = macos ]; then "dist/$name" --check; else "dist/$name/vtube-studio" --check; fi
 
-# 5. The installer.
+# 6. The installer.
 make_linux_installer() {
     local folder="$app/dist/$name"
     cp packaging/icon.svg packaging/linux/uninstall.sh "$folder/"
+    rm -rf "$folder/_internal/libraries-used"  # links that --check made for this computer
     chmod 755 "$folder/uninstall.sh" "$folder/_internal/godot/$export_file"
     sed "s/@VERSION@/$version/" packaging/linux/install.sh > "$result"
     tar -C "$folder" --owner=0 --group=0 -cz . >> "$result"
@@ -89,16 +96,16 @@ make_linux_installer() {
 
 make_windows_installer() {
     local iscc="${ISCC:-$app/build/inno-$INNO_VERSION/ISCC.exe}"
-    export MSYS_NO_PATHCONV=1  # Git Bash would turn /D and /O into paths
     if [ ! -f "$iscc" ]; then
         local setup="$app/build/innosetup.exe"
         curl -fsSL --retry 3 -o "$setup" \
             "https://github.com/jrsoftware/issrc/releases/download/is-${INNO_VERSION//./_}/innosetup-$INNO_VERSION.exe"
         echo "$INNO_SHA256 *$setup" | sha256sum -c
-        "$setup" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /NOICONS \
+        MSYS_NO_PATHCONV=1 "$setup" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /NOICONS \
             "/DIR=$(cygpath -w "$(dirname "$iscc")")"
     fi
-    "$iscc" /Qp "/DVersion=$version" "/DNumber=${version%%+*}" "/DSource=$(cygpath -w "$app/dist/$name")" \
+    # Without it, Git Bash would turn /D and /O into paths.
+    MSYS_NO_PATHCONV=1 "$iscc" /Qp "/DVersion=$version" "/DNumber=${version%%+*}" "/DSource=$(cygpath -w "$app/dist/$name")" \
         "/DOutputName=$name-setup" "/O$(cygpath -w "$app/dist")" \
         "$(cygpath -w "$app/packaging/windows/vtube-studio.iss")"
 }
@@ -106,7 +113,7 @@ make_windows_installer() {
 case "$system" in
     linux) result="$app/dist/$name.run"; make_linux_installer ;;
     windows) result="$app/dist/$name-setup.exe"; make_windows_installer ;;
-    macos) result="$app/dist/$name"; "$result" --version ;;
+    macos) result="$app/dist/$name" ;;
 esac
 test -s "$result"
 echo "built $version: $result ($(du -h "$result" | cut -f1))"

@@ -15,7 +15,7 @@ import threading
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import bundle
+from . import bundle, libraries
 from . import settings as app_settings
 from .processes import Child, OnDemand, stop_all
 from .version import app_version
@@ -28,12 +28,14 @@ EXIT_BAD_PROJECT = 2  # the same code in godot/main.gd
 
 
 def find_godot(explicit: str | None) -> str | None:
-    """The Godot executable: --godot, $GODOT, the export in the packaged build, then PATH."""
-    for candidate in (explicit, os.environ.get("GODOT")):
-        if candidate:
-            return shutil.which(candidate)
+    """The Godot executable: --godot, the export in the packaged build, $GODOT, then PATH."""
+    if explicit:
+        return shutil.which(explicit)
+    # Before $GODOT: the build has no sources of the Godot project to open with another Godot.
     if exported := bundle.bundled_godot():
         return str(exported)
+    if variable := os.environ.get("GODOT"):
+        return shutil.which(variable)
     for name in ("godot", "godot4"):
         if found := shutil.which(name):
             return found
@@ -102,12 +104,32 @@ def watch(children: list[Child], stop: threading.Event, on_demand: Sequence[OnDe
     return 0
 
 
+def check(godot: str, python: dict[str, str] | None, native: dict[str, str] | None) -> int:
+    """Run every part for a moment: a build must have all that it needs."""
+    commands = {
+        "tracker": ([*bundle.python_command("vtube_tracker"), "--check"], python),
+        "output": ([*bundle.python_command("vtube_output"), "--check", "--dry-run"], python),
+        "godot": ([godot, "--headless", "--version"], native),
+    }
+    failed = 0
+    for name, (command, environment) in commands.items():
+        result = subprocess.run(command, check=False, env=environment, timeout=120)
+        print(f"{name}: {'ok' if result.returncode == 0 else f'failed ({result.returncode})'}")
+        failed += result.returncode != 0
+    return 1 if failed else 0
+
+
 def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == bundle.RUN_MODULE:
         return bundle.run_module(sys.argv)
     version = app_version()
     parser = argparse.ArgumentParser(prog="vtube", description=__doc__)
     parser.add_argument("--version", action="version", version=f"vtube-studio {version}")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="check that every part of the application runs and exit",
+    )
     parser.add_argument(
         "--project", help="project file (.vtube) to open and run (default: the start screen)"
     )
@@ -158,6 +180,9 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
+    python_environment, godot_environment = libraries.child_environments()
+    if args.check:
+        return check(godot, python_environment, godot_environment)
     # An export carries its scripts and models already imported, in the executable.
     exported = godot == str(bundle.bundled_godot())
     if not exported and not import_assets(godot):
@@ -180,12 +205,18 @@ def main() -> int:
     hotkeys_request.unlink(missing_ok=True)
     voice_request.unlink(missing_ok=True)
     hotkeys = Child(
-        "hotkeys", [*bundle.python_command("vtube_hotkeys"), "--port", str(hotkeys_port)]
+        "hotkeys",
+        [*bundle.python_command("vtube_hotkeys"), "--port", str(hotkeys_port)],
+        environment=python_environment,
     )
-    voice = Child("voice", [*bundle.python_command("vtube_voice"), "--port", str(voice_port)])
+    voice = Child(
+        "voice",
+        [*bundle.python_command("vtube_voice"), "--port", str(voice_port)],
+        environment=python_environment,
+    )
     children = [
-        Child("tracker", tracker),
-        Child("output", output),
+        Child("tracker", tracker, environment=python_environment),
+        Child("output", output, environment=python_environment),
         Child(
             "godot",
             [
@@ -204,6 +235,7 @@ def main() -> int:
                 f"--voice-request={voice_request}",
             ],
             restart_arguments=["--restart"],
+            environment=godot_environment,
         ),
     ]
 

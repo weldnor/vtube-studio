@@ -74,6 +74,9 @@ datas = [
     (str(VERSION_FILE), "."),
     *collect_data_files("vtube_output"),
 ]
+if sys.platform == "linux":
+    # As data, so that PyInstaller does not mix them with the libraries of its own folder.
+    datas.append((str(BUNDLE / "libraries"), "libraries"))
 
 analysis = Analysis(
     [str(APP / "packaging" / "vtube_entry.py")],

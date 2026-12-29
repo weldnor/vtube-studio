@@ -26,6 +26,7 @@ def _list_cameras() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(prog="vtube-tracker", description=__doc__)
     parser.add_argument("--list-cameras", action="store_true", help="show the cameras and exit")
+    parser.add_argument("--check", action="store_true", help="run every model once and exit")
     parser.add_argument("--camera", help="camera index or name, overrides the project")
     parser.add_argument("--video", help="play this video file in a loop instead of a camera")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="TCP port for Godot")
@@ -33,6 +34,11 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     if args.list_cameras:
         return _list_cameras()
+    if args.check:
+        from .check import run_models
+
+        run_models()
+        return 0
 
     from .tracker import Tracker
 

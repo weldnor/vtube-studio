@@ -54,12 +54,11 @@ present "$exe" "${entries[@]}"
 version="$("$exe" --version | tr -d '\r')"
 [ "$version" = "vtube-studio $(cat build/bundle/version.txt)" ] || fail "unexpected version: $version"
 
-echo "== the packed modules start"
+echo "== every part starts"
 for module in vtube_tracker vtube_output vtube_hotkeys vtube_voice vtube_mcp; do
     "$exe" --run-module "$module" --help > /dev/null || fail "$module does not start"
 done
-cameras="$("$exe" --run-module vtube_tracker --list-cameras || true)"  # an error without a camera
-[ -n "$cameras" ] || fail "the tracker does not list the cameras"
+"$exe" --check
 
 echo "== a running application is not replaced and not removed"
 "$exe" --run-module vtube_output --dry-run --port 7799 &

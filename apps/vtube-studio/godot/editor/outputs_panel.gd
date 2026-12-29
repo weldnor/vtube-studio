@@ -8,6 +8,7 @@ signal retry_requested(id: String)
 signal audio_delay_chosen(delay: float)
 ## In ms.
 signal video_delay_chosen(delay: float)
+signal install_requested(id: String)
 
 const STATE_TEXTS: Dictionary = {
 	Session.OutputState.OFF: "Off",
@@ -34,6 +35,8 @@ const PAGES: Dictionary = {
 class Row:
 	extends VBoxContainer
 	var card := NoticeCard.new("", "Check again")
+	## Only when the application can install what is missing.
+	var install := Button.new()
 	var device := AppTheme.label("", 13, 400, AppTheme.TEXT_DIM)
 	var state := AppTheme.label("", 13, 500)
 	var switch := CheckButton.new()
@@ -98,7 +101,13 @@ func show_output(id: String, output: Session.Output) -> void:
 	row.device.visible = output.device != "" and output.state == Session.OutputState.ON
 	row.copy.visible = row.device.visible and id == Session.BROWSER_SOURCE
 	row.card.visible = output.error != ""
-	row.card.show_notice("%s doesn't work" % Session.OUTPUTS[id], output.error)
+	var is_installing := output.installing != ""
+	row.card.button.visible = not is_installing
+	row.install.visible = output.installable != "" and not is_installing
+	row.install.text = "Install %s" % output.installable
+	row.card.show_notice(
+		"%s doesn't work" % Session.OUTPUTS[id], output.installing if is_installing else output.error
+	)
 	var page := ""
 	for address: String in PAGES:
 		if id == Session.VIRTUAL_MICROPHONE and address in output.error:
@@ -149,6 +158,9 @@ func _create_row(id: String) -> Row:
 	row.add_theme_constant_override("separation", 10)
 	row.card.visible = false
 	row.card.button.pressed.connect(func() -> void: retry_requested.emit(id))
+	row.card.add_button(row.install)
+	row.install.tooltip_text = "Downloads it and asks for the rights of an administrator"
+	row.install.pressed.connect(func() -> void: install_requested.emit(id))
 	row.add_child(row.card)
 	var line := HBoxContainer.new()
 	line.custom_minimum_size.y = 48

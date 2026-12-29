@@ -11,6 +11,7 @@ var page_button := Button.new()
 ## Tests replace it, so that no browser is opened.
 var open_page: Callable = OS.shell_open
 
+var _buttons := HFlowContainer.new()
 var _title := AppTheme.label("", 17, 600, AppTheme.ERROR_TEXT_DARK)
 var _page := ""
 var _short := ""
@@ -30,31 +31,30 @@ func _init(title: String = "", action: String = "") -> void:
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_theme_color_override("font_color", AppTheme.ERROR_TEXT_DARK)
 	column.add_child(text)
-	var buttons := HFlowContainer.new()
-	buttons.add_theme_constant_override("h_separation", 8)
-	buttons.add_theme_constant_override("v_separation", 8)
-	column.add_child(buttons)
+	_buttons.add_theme_constant_override("h_separation", 8)
+	_buttons.add_theme_constant_override("v_separation", 8)
+	column.add_child(_buttons)
 	button.text = action
 	button.visible = action != ""
-	button.theme_type_variation = "ErrorButton"
-	button.custom_minimum_size.y = 40
-	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	buttons.add_child(button)
+	add_button(button)
 	page_button.visible = false
-	page_button.theme_type_variation = "ErrorButton"
-	page_button.custom_minimum_size.y = 40
 	page_button.pressed.connect(func() -> void: open_page.call(_page))
-	buttons.add_child(page_button)
+	add_button(page_button)
 	details_button.visible = false
-	details_button.theme_type_variation = "ErrorButton"
-	details_button.custom_minimum_size.y = 40
 	details_button.pressed.connect(
 		func() -> void:
 			_is_open = not _is_open
 			_show_text()
 	)
-	buttons.add_child(details_button)
-	buttons.visible = action != ""
+	add_button(details_button)
+	_show_buttons()
+
+
+## Another button. Whoever hides or shows it does that before `show_notice`.
+func add_button(added: Button) -> void:
+	added.theme_type_variation = "ErrorButton"
+	added.custom_minimum_size.y = 40
+	_buttons.add_child(added)
 
 
 ## The first sentence of an error, enough to know what is wrong.
@@ -98,4 +98,4 @@ func _show_text() -> void:
 
 
 func _show_buttons() -> void:
-	button.get_parent().visible = button.visible or page_button.visible or details_button.visible
+	_buttons.visible = _buttons.get_children().any(func(shown: Button) -> bool: return shown.visible)

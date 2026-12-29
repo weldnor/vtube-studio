@@ -2,7 +2,8 @@ name: Release build
 
 # Installers for Windows and Linux and a single-file executable for macOS. Runs on a version tag
 # or by hand, and on a pull request only if it changes the packaging (without macOS): three systems
-# cost many Actions minutes. It uploads the builds as workflow artifacts and does not publish a release.
+# cost many Actions minutes. A tag publishes the builds as a GitHub release; other runs only leave them
+# in the artifacts of the run.
 on:
   push:
     tags: ["v*"]
@@ -131,16 +132,31 @@ jobs:
         with:
           name: godot-export
           path: apps/vtube-studio/godot/export/
-      # PyInstaller builds only for the system it runs on.
-      - run: apps/vtube-studio/scripts/build_binary.sh
-      - name: Install the libraries of the system
+      - name: Install the libraries that go into the build
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libgles2 libportaudio2
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libgl1 libgles2 libsm6 libice6 libx11-6 libxext6 libglib2.0-0t64 libxcb1 \
+            libxcursor1 libxi6 libxinerama1 libxrandr2 libxrender1 libasound2t64 libdbus-1-3 \
+            libfontconfig1 libpulse0 libudev1 libvulkan1 libwayland-client0 libwayland-cursor0 \
+            libwayland-egl1 libxkbcommon0
+      # PyInstaller builds only for the system it runs on.
+      - run: apps/vtube-studio/scripts/build_binary.sh
+      - name: Check the installer on a system without any of its libraries
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD/apps/vtube-studio/dist:/dist:ro" ubuntu:24.04 \
+            sh -c 'sh /dist/vtube-studio-linux-x86_64.run && ~/.local/bin/vtube-studio --check'
       - name: Install, update and remove the application
         if: runner.os != 'macOS'
         run: apps/vtube-studio/scripts/test_installer.sh
+      - name: Check that the application installs the virtual camera
+        if: runner.os == 'Windows'
+        run: |
+          binary=apps/vtube-studio/dist/vtube-studio-windows-x86_64/vtube-studio.exe
+          "$binary" --run-module vtube_output --install
+          "$binary" --run-module vtube_output --check
       - uses: actions/upload-artifact@v4
         with:
           name: vtube-studio-${{ runner.os }}
@@ -150,3 +166,30 @@ jobs:
             apps/vtube-studio/dist/vtube-studio-macos-*
           if-no-files-found: error
           retention-days: 30
+
+  # Runs only when all three systems are built, so a release is never incomplete.
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vtube-studio-*
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          sha256sum vtube-studio-* > SHA256SUMS
+          cat SHA256SUMS
+          docs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs"
+          gh release create "$GITHUB_REF_NAME" vtube-studio-* SHA256SUMS \
+            --verify-tag --title "vtube-studio $GITHUB_REF_NAME" --generate-notes \
+            --notes "Download the file for your system. [First start]($docs/installation.md#install-with-the-installer) and [virtual camera setup]($docs/installation.md#2-set-up-the-virtual-camera)."

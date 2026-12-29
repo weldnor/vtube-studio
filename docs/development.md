@@ -16,7 +16,7 @@ and the "Settings" window show it; include it in bug reports.
 The number is stored in one place, `config/version` in `apps/vtube-studio/godot/project.godot`. For a new version:
 
 1. change the number and commit it;
-2. add a tag with the same number: `git tag v0.2.0 && git push origin v0.2.0`. "Release build" builds the files for the three systems,
-   and stops with an error if the tag and the number differ.
+2. add a tag with the same number: `git tag v0.2.0 && git push origin v0.2.0`. "Release build" builds the files for the three systems
+   and publishes them as a GitHub release. It stops with an error if the tag and the number differ.
 
 `version` in the `pyproject.toml` files is the version of the internal packages, it does not affect the version of the application.
