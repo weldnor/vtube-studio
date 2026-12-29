@@ -248,6 +248,11 @@ func _act(state: State, action: Dictionary, depth: int) -> String:
 			return _commands.set_object(source, action["scene"], action["object"], values)
 		"animation":
 			return _commands.play(action["scene"], action["object"], action["clip"])
+		"pose" when action["play"] == "once":
+			return _commands.play_pose(action["scene"], action["object"], action["pose"])
+		"pose":
+			var values := {"pose": action["pose"]}
+			return _commands.set_object(source, action["scene"], action["object"], values)
 		"camera":
 			return _commands.show_camera(source, action["scene"], action["camera"])
 		"scene":

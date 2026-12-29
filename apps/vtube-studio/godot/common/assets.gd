@@ -7,12 +7,14 @@ const BUILTIN := "builtin:"
 const BUILTIN_DIR := "res://assets/"
 const MODEL_EXTENSIONS: Array[String] = ["glb", "gltf"]
 const AVATAR_EXTENSIONS: Array[String] = ["vrm"]
+## Poses and animations of characters, see `AvatarMotion`.
+const POSE_EXTENSIONS: Array[String] = ["vrma"]
 const IMAGE_EXTENSIONS: Array[String] = ["png", "jpg", "jpeg", "webp"]
 const LUT_EXTENSIONS: Array[String] = ["cube"]
 const SCRIPT_EXTENSIONS: Array[String] = ["lua"]
 const SOUND_EXTENSIONS: Array[String] = ["wav", "ogg", "mp3"]
 ## Kinds of parameters that hold a path to a file, see `ParamSpec`.
-const FILE_KINDS: Array[String] = ["model", "avatar", "image", "lut", "script", "sound"]
+const FILE_KINDS: Array[String] = ["model", "avatar", "image", "lut", "script", "sound", "pose"]
 
 
 ## Extensions of the files for a kind of `FILE_KINDS`, or for "picture", an image of a node.
@@ -30,6 +32,8 @@ static func extensions_of(kind: String) -> Array[String]:
 			return SCRIPT_EXTENSIONS
 		"sound":
 			return SOUND_EXTENSIONS
+		"pose":
+			return POSE_EXTENSIONS
 	return []
 
 

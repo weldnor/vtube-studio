@@ -8,9 +8,13 @@ const FRAME_MS := 33
 const HINT_3D := (
 	"Right button with WASD to fly, middle button to orbit, F to frame the selection, Ctrl to snap"
 )
+const HINT_POSE := (
+	"Click a joint, then turn it with the circles, Ctrl to snap. The hips can be moved too: W and E"
+)
 const LONG_AGO := -1
 
 var edit: SceneEdit
+var pose: PoseEdit
 var still := StillFrame.new()
 var panel: SceneTreePanel
 var inspector: SceneInspector
@@ -62,11 +66,13 @@ func _init(
 		scripts = ScriptHost.new()
 	edit = SceneEdit.new(model)
 	edit.get_tracked = func() -> Dictionary: return runtime.tracked_places() if runtime != null else {}
+	pose = PoseEdit.new(edit)
 	panel = SceneTreePanel.new(edit, scripts)
 	code = ScriptView.new(edit, scripts)
 	assets = AssetsPanel.new(edit)
 	bottom.add_tab("Assets", assets)
-	inspector = SceneInspector.new(edit, _tracking)
+	inspector = SceneInspector.new(edit, _tracking, pose)
+	inspector.pose_edit_requested.connect(edit_pose)
 	inspector.get_clips = _clips
 	inspector.get_avatar = _avatar
 	inspector.script_edit_requested.connect(open_script)
@@ -82,7 +88,9 @@ func _init(
 			open_script()
 	)
 	scripts.state_changed.connect(func() -> void: panel.refresh.call_deferred())
-	view_3d = SceneView3D.new(edit, still)
+	view_3d = SceneView3D.new(edit, still, pose)
+	view_3d.get_avatar = _avatar
+	pose.changed.connect(_on_pose_changed)
 	view_2d = SceneView2D.new(edit)
 	add_theme_constant_override("separation", 4)
 	add_child(panel)
@@ -155,6 +163,27 @@ func open_script() -> void:
 	code.focus_code.call_deferred()
 
 
+## Shows the skeleton of the selected avatar instead of its fields.
+func edit_pose() -> void:
+	if _is_flat_mode or _is_script_mode:
+		show_mode(false)
+	show_tool(Gizmo.Tool.ROTATE)
+	pose.open(_avatar())
+
+
+func _on_pose_changed() -> void:
+	view_3d.finish_drag_of_closed_pose()
+	_show_hint()
+	_next_frame_ms = LONG_AGO
+
+
+func _show_hint() -> void:
+	if _is_flat_mode:
+		_hint.text = SceneView2D.HINT
+	else:
+		_hint.text = HINT_POSE if pose.is_open else HINT_3D
+
+
 func _show_view() -> void:
 	var is_flat := _is_flat_mode
 	view_3d.activate(not is_flat and not _is_script_mode)
@@ -172,7 +201,7 @@ func _show_view() -> void:
 	_tools.visible = not is_flat and not _is_script_mode
 	_hint.visible = not _is_script_mode
 	_show_message()
-	_hint.text = SceneView2D.HINT if is_flat else HINT_3D
+	_show_hint()
 	_next_frame_ms = LONG_AGO
 
 
@@ -200,7 +229,9 @@ func _process(_delta: float) -> void:
 	_next_frame_ms = Time.get_ticks_msec() + FRAME_MS
 	_watch_avatars()
 	runtime.tracking = _tracking if still.is_live else null
-	runtime.holds_avatars = view_3d.is_dragging() or view_2d.is_dragging()
+	var is_dragging := view_3d.is_dragging() or view_2d.is_dragging()
+	runtime.holds_avatars = is_dragging and not pose.is_open
+	_show_posing()
 	_follow_links()
 	runtime.set_pose(still.pose, true)
 	for side: String in still.hands:
@@ -210,6 +241,19 @@ func _process(_delta: float) -> void:
 		view_2d.render()
 	else:
 		view_3d.render()
+
+
+## The copy of the character stands as the pose that is being made.
+func _show_posing() -> void:
+	if pose.is_open and not pose.fits():
+		pose.leave()
+	for object: SceneObject in runtime.objects.values():
+		var avatar := object.content as SceneAvatar
+		if avatar == null:
+			continue
+		var wanted := pose.motion() if pose.is_open and object.id == edit.selected else null
+		if avatar.posing != wanted:
+			avatar.posing = wanted
 
 
 ## Characters load in the background.
@@ -247,7 +291,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		# A field undoes its own text.
 		if focused is LineEdit and (focused as LineEdit).is_editing() or focused is TextEdit:
 			return
-		if key.shift_pressed:
+		if pose.is_open:
+			if key.shift_pressed:
+				pose.redo()
+			else:
+				pose.undo()
+		elif key.shift_pressed:
 			edit.model.redo()
 		else:
 			edit.model.undo()
@@ -262,6 +311,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match key.get_keycode_with_modifiers():
 		_ when is_dragging:
 			return
+		KEY_ESCAPE when pose.is_open:
+			pose.select("")
+		KEY_X, KEY_DELETE, KEY_F2, KEY_MASK_SHIFT | KEY_D when pose.is_open:
+			return  # they would change the avatar itself
 		KEY_W when is_3d:
 			show_tool(Gizmo.Tool.MOVE)
 		KEY_E when is_3d:
@@ -362,6 +415,8 @@ func _on_selection() -> void:
 			_is_flat_mode = not _is_flat_mode
 			_show_view()
 	view_3d.finish_drag()
+	if not pose.fits():
+		pose.leave()
 	_refresh_view()
 	panel.refresh()
 	inspector.refresh()

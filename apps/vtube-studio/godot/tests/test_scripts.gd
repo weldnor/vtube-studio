@@ -577,7 +577,7 @@ func test_removed_scripts_take_their_changes_along() -> void:
 func test_examples_of_the_docs() -> void:
 	var page := ProjectSettings.globalize_path("res://").path_join("../../../docs/scripts.md")
 	var parts := FileAccess.get_file_as_string(page).replace("\r\n", "\n").split("```lua\n")
-	check_eq(parts.size(), 8, "seven examples")
+	check_eq(parts.size(), 9, "eight examples")
 	var examples: Array = Array(parts).slice(1).map(
 		func(part: String) -> String: return part.get_slice("```", 0)
 	)
@@ -628,6 +628,22 @@ func test_examples_of_the_docs() -> void:
 	tick(20)
 	check(commands.value(["object", "main", "music", "volume"]) < -3.0, "the music gets quieter")
 	check_eq(texts(), [], "log of the sounds")
+	stop()
+
+	# The bones.
+	model = ProjectModel.new()
+	live = LiveGraph.new()
+	start({"main/me": examples[7]})
+	tick()
+	var me: SceneObject = live.stage.runtimes["main"].objects["me"]
+	check(me.data.has("bone:Head"), "nods")
+	press("F5")
+	check((me.content as SceneAvatar).poses.is_playing_once(), "waves")
+	press("F6")
+	check_eq(me.data["pose"], "res://assets/poses/sit.vrma", "sits")
+	press("F6")
+	check_eq(me.data["pose"], "", "stands")
+	check_eq(texts(), [], "log of the bones")
 	stop()
 
 
@@ -983,3 +999,60 @@ end
 	check("has no file" in "".join(texts()), "a mistake: %s" % [texts()])
 	stop()
 	DirAccess.remove_absolute(path)
+
+
+func test_bones_and_poses_of_an_avatar() -> void:
+	start({"main/me": """
+local head = self.bones.Head
+function on_key(key)
+	if key == "A" then head.rotation = {10, 20, 0} end
+	if key == "B" then head.rotation.y = head.rotation.y + 5 end
+	if key == "C" then self.bones.LeftUpperArm.rotation = {x = 0, y = 0, z = 30} end
+	if key == "D" then head.rotation = nil end
+	if key == "W" then self:play("builtin:poses/wave.vrma") end
+	if key == "Q" then self:stop() end
+	if key == "S" then self.pose = "builtin:poses/sit.vrma" end
+	if key == "N" then self.pose = "" end
+end
+""", "main/box": """
+function on_key(key)
+	if key == "E" then object("me").bones.Tail.rotation = {0, 0, 0} end
+end
+""", "main/title": "function on_key(key) if key == 'F' then object('me').bones.Head.position = {1, 2, 3} end end",
+	"main/snow": "function on_key(key) if key == 'G' then object('me'):play('../far.vrma') end end",
+	"main/ball": "function on_key(key) if key == 'H' then print(object('timer').bones) end end",
+	})
+	var before := model.to_text()
+	tick()
+	var me: SceneObject = live.stage.runtimes["main"].objects["me"]
+	var poses := (me.content as SceneAvatar).poses
+	press("A")
+	press("B")
+	check_eq(me.data.get("bone:Head"), [10.0, 25.0, 0.0], "a bone")
+	press("C")
+	check_eq(me.data.get("bone:LeftUpperArm"), [0.0, 0.0, 30.0], "another one")
+	model.scenes.set_object_value("main", "me", "strength", 0.5)
+	use()
+	tick()
+	check_eq(me.data.get("bone:Head"), [10.0, 25.0, 0.0], "an edit of the project changes nothing")
+	press("D")
+	check(not me.data.has("bone:Head"), "taken back")
+	press("W")
+	check(poses.is_playing_once(), "waves")
+	press("Q")
+	check(not poses.is_playing_once(), "stopped")
+	press("S")
+	check_eq(me.data["pose"], "res://assets/poses/sit.vrma", "sits")
+	press("N")
+	check_eq(me.data["pose"], "", "stands")
+	check(not host.is_stopped("main", "me"), "no mistakes")
+	for bad: Array in [
+		["E", "box", "no bone 'Tail'"], ["F", "title", "only 'rotation'"],
+		["G", "snow", "in the folder of the project"], ["H", "ball", "no field 'bones'"],
+	]:
+		press(bad[0])
+		check(host.is_stopped("main", bad[1]), "%s is stopped" % bad[1])
+		check(bad[2] in host.entries[-1].text, "%s: %s" % [bad[1], host.entries[-1].text])
+	model.undo()
+	check_eq(model.to_text(), before, "the file is the same")
+	stop()

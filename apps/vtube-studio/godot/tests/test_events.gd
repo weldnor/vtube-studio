@@ -57,6 +57,9 @@ func data(events: Array) -> Dictionary:
 			{"id": "music", "type": "sound", "autostart": false},
 		]
 	)
+	# A character needs all the tracking, so it is here only when it is moved.
+	if "\"type\": \"pose\"" in str(events):
+		main["objects"].append({"id": "me", "type": "avatar", "visible": false})
 	return {
 		"format_version": 7,
 		"output": {"width": 64, "height": 36, "fps": 30},
@@ -624,8 +627,8 @@ func test_model_makes_correct_events() -> void:
 		check_eq(events.set_value(id, "mode", "hold") == "", EventRegistry.can_hold(type), type)
 	for type: String in EventRegistry.ACTIONS:
 		check_eq(events.add_action(id, type), "", type)
-		if type == "sound":  # the user chooses the file
-			check(not model.event_problems.is_empty(), "no file yet")
+		if type in ["sound", "pose"]:  # the user chooses the file, and there is no avatar
+			check(not model.event_problems.is_empty(), "nothing to choose yet")
 			events.remove_action(id, events.actions(id).size() - 1)
 		check_eq(model.errors, PackedStringArray(), type)
 	events.set_action_value(id, 0, "scene", "break")
@@ -664,6 +667,40 @@ func test_key_names() -> void:
 		check_eq(KeyNames.check(text, true), "", text)
 	model.free()
 	live.free()
+
+
+func test_an_avatar_moves() -> void:
+	const SIT := "builtin:poses/sit.vrma"
+	const WAVE := "builtin:poses/wave.vrma"
+	var act := func(more: Dictionary) -> Array:
+		return [{"type": "pose", "scene": "main", "object": "me", "pose": SIT}.merged(more, true)]
+	start([
+		event("sit", on_key("F2"), act.call({"play": "keep"}), {"mode": "toggle"}),
+		event("wave", on_key("F4"), act.call({"pose": WAVE})),
+	])
+	var me: SceneObject = live.stage.runtimes["main"].objects["me"]
+	var poses := (me.content as SceneAvatar).poses
+	var before := model.to_text()
+	tap("F2")
+	check_eq(me.data["pose"], Assets.resolve(SIT, ""), "sits")
+	check(not poses.is_playing_once(), "it is kept")
+	tap("F4")
+	check(poses.is_playing_once(), "waves")
+	check_eq(me.data["pose"], Assets.resolve(SIT, ""), "and sits on")
+	tap("F2")
+	check_eq(me.data["pose"], "", "stands up")
+	check_eq(model.to_text(), before, "the file is the same")
+	stop()
+
+	for bad: Array in [
+		[{"object": "gift"}, "is not an avatar"], [{"pose": "no.vrma"}, "was not found"],
+		[{"pose": "a.png"}, ".vrma"], [{"play": "often"}, "must be one of"],
+	]:
+		var checker := EventChecker.new(
+			{"main": {"objects": [{"id": "me", "type": "avatar"}, {"id": "gift", "type": "model"}]}}, {}, ""
+		)
+		checker.check([event("a", on_key("F2"), act.call(bad[0]))])
+		check(bad[1] in str(checker.problems), "%s: %s" % [bad[0], checker.problems])
 
 
 func test_sounds() -> void:

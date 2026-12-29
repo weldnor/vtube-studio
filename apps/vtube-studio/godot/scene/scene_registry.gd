@@ -28,6 +28,11 @@ const SCALE := {"kind": "float", "default": 1.0, "min": 0.001, "max": 1000.0}
 ## What moves the object or the scene, see `ScriptHost`.
 const SCRIPT := {"kind": "script", "default": ""}
 
+## Fields of an avatar that only scripts change and no project has: this and the name of a bone, as in
+## `SkeletonProfileHumanoid`. The turn is added to everything that the bone does.
+const BONE := "bone:"
+const BONE_TURN := {"kind": "vector3", "default": [0.0, 0.0, 0.0], "min": -36000.0, "max": 36000.0}
+
 ## Every type also has the fields of `COMMON`. `is_flat` marks objects that lie over the frame,
 ## `moves` gives the type the fields of `MOTION`. `is_logic` marks objects without a picture and a
 ## place: `SceneRuntime` does not know them.
@@ -83,6 +88,10 @@ const TYPES: Dictionary = {
 				"options": {
 					"camera": "Camera", "voice": "Microphone", "both": "Camera and microphone",
 				},
+			},
+			# The character keeps it and follows the user on top of it. An animation is repeated.
+			"pose": {
+				"kind": "pose", "default": "", "optional": true, "title": "Pose or animation",
 			},
 			"strength": {
 				"kind": "float", "default": 1.0, "min": 0.0, "max": 2.0,
@@ -345,6 +354,9 @@ const SCENE_FIELDS: Dictionary = {
 }
 
 
+static var _bones: PackedStringArray = []
+
+
 ## Every field of the type: field -> description. Empty for an unknown type.
 static func fields(type: String) -> Dictionary:
 	if not TYPES.has(type):
@@ -362,6 +374,21 @@ static func fields(type: String) -> Dictionary:
 static func field(type: String, name: String) -> Dictionary:
 	var own: Dictionary = TYPES[type]["fields"]
 	return own.get(name, COMMON.get(name, MOTION.get(name, {})))
+
+
+## Names of the bones that a character may have.
+static func bones() -> PackedStringArray:
+	if _bones.is_empty():
+		var profile := SkeletonProfileHumanoid.new()
+		for i in profile.bone_size:
+			if profile.get_bone_name(i) != &"Root":
+				_bones.append(profile.get_bone_name(i))
+	return _bones
+
+
+## Whether it is one of the fields of `BONE`.
+static func is_bone(type: String, name: String) -> bool:
+	return type == "avatar" and name.begins_with(BONE) and name.trim_prefix(BONE) in bones()
 
 
 static func title(type: String) -> String:

@@ -137,6 +137,24 @@ const ACTIONS: Dictionary = {
 			"clip": {"kind": "clip", "default": ""},
 		},
 	},
+	"pose":
+	{
+		"title": "Move an avatar",
+		"fields":
+		{
+			"scene": {"kind": "scene", "default": ""},
+			"object": {"kind": "object", "default": ""},
+			"pose": {
+				"kind": "pose", "default": "builtin:poses/wave.vrma", "title": "Pose or animation",
+			},
+			# Kept, it ends together with the event, as everything that an event changes.
+			"play":
+			{
+				"kind": "choice", "default": "once",
+				"options": {"once": "Once", "keep": "While the event is on"},
+			},
+		},
+	},
 	"camera":
 	{
 		"title": "Show a camera",

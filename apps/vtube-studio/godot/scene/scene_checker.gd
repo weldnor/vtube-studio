@@ -145,6 +145,13 @@ func _read_fields(
 		if error != "":
 			_add(scene, object, "'%s' %s" % [key, error])
 			value = spec["default"]
+		elif spec["kind"] == "pose" and value != "":
+			value = Assets.resolve(value, _base_dir)
+			if not Assets.exists(value):
+				_add(scene, object, "file '%s' was not found" % value)
+				value = ""
+			elif AvatarMotion.check(value) != "":
+				_add(scene, object, "file '%s' %s" % [value, AvatarMotion.check(value)])
 		elif spec["kind"] in ["model", "avatar", "image", "sound"]:
 			value = Assets.resolve(value, _base_dir)
 			if not Assets.exists(value):

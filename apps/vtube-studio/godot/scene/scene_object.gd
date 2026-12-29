@@ -197,12 +197,17 @@ func restart(is_playing: bool) -> void:
 	_presence = 1.0 if data["visible"] and not is_playing else 0.0
 	_shot = ""
 	_start_clip()
+	if content is SceneAvatar:
+		(content as SceneAvatar).poses.restart()
 	if tracked == null:
 		_place()
 
 
-## Plays the clip once, then the usual one goes on. Returns an error text, or an empty string.
+## Plays the clip once, then the usual one goes on. For an avatar it is the path of a pose or an animation.
+## Returns an error text, or an empty string.
 func play_once(clip: String) -> String:
+	if content is SceneAvatar:
+		return (content as SceneAvatar).play_once(clip)
 	if _player == null or not _player.has_animation(clip):
 		return "object '%s' has no clip '%s'" % [id, clip]
 	_shot = clip

@@ -153,20 +153,24 @@ func follow(
 	_raised = move_toward(_raised, 1.0 if is_seen else 0.0, delta / RAISE_S)
 
 
-## The turns of `bones` from the rest pose. `hanging` is the turn of an arm that follows nobody,
-## `shoulder` and `head` are where these bones are now.
-func turns(hanging: Quaternion, shoulder: Vector3, head: Vector3) -> Dictionary:
+## The turns of the bones that follow the hand, from the rest pose, or nothing when they do not. `pose` has
+## the turns of an arm that follows nobody, `shoulder` and `head` are where these bones are now. The
+## character is turned by `yaw`. `strength` is how much the arm may leave the pose, from 0 to 1.
+func turns(
+	pose: Dictionary, shoulder: Vector3, head: Vector3, yaw: Quaternion, strength: float
+) -> Dictionary:
+	var part := smoothstep(0.0, 1.0, _raised) * strength
+	if part == 0.0:
+		return {}
 	var result := {}
-	for name in bones:
-		result[name] = hanging
-	if _raised == 0.0:
-		return result
-	var raised := _raised_turns(shoulder, head)
-	var part := smoothstep(0.0, 1.0, _raised)
+	var raised := _raised_turns(yaw.inverse() * shoulder, yaw.inverse() * head)
 	for name: String in raised:
-		result[name] = hanging.slerp(raised[name], part).normalized()
+		result[name] = (pose[name] as Quaternion).slerp(yaw * raised[name], part).normalized()
 	for name: String in _fingers:
-		result[name] = result[_hand] * _finger_turn(name, part)
+		var bent: Quaternion = (pose[_hand] as Quaternion).inverse() * pose[name]
+		result[name] = (
+			result[_hand] * bent.slerp(Quaternion.IDENTITY, part) * _finger_turn(name, part)
+		)
 	return result
 
 

@@ -30,10 +30,21 @@ var model: Node3D
 var rig: AvatarRig
 var face: AvatarFace
 var springs: AvatarSprings
+var poses := AvatarPoses.new()
+## A pose that is being edited: the character stands in it and follows nobody. See `PoseEdit`.
+var posing: AvatarMotion:
+	set(value):
+		posing = value
+		_edited.keep(value)
+		if rig != null:
+			rig.poses = _edited if value != null else poses
+			_left = STEP_S
 var triangles := 0
 var materials := 0
 
 var _data: Dictionary = {}
+var _pose := ""  # the file that is kept
+var _edited := AvatarPoses.new()
 var _job: AvatarLoader.Job
 var _left := 0.0  # time that is less than a step
 var _breath := 0.0
@@ -46,10 +57,33 @@ var _random := RandomNumberGenerator.new()
 
 func apply(data: Dictionary) -> void:
 	_data = data
+	if data["pose"] != _pose:
+		_pose = data["pose"]
+		poses.keep(AvatarMotion.open(_pose) if _pose != "" else null)
+	_add_turns()
 	if data["avatar"] == path:
 		return
 	path = data["avatar"]
 	reload()
+
+
+## Another content is in the file of the pose.
+func reload_pose(file: String) -> void:
+	if file == _pose:
+		poses.keep(AvatarMotion.open(file))
+
+
+## Plays the pose or the animation once, then the usual one goes on. An empty path ends what is played.
+## Returns an error text, or an empty string.
+func play_once(file: String) -> String:
+	if file == "":
+		poses.stop()
+		return ""
+	var motion := AvatarMotion.open(file)
+	if motion == null:
+		return "file '%s' %s" % [file, AvatarMotion.check(file)]
+	poses.play(motion)
+	return ""
 
 
 ## Reads the file again.
@@ -111,6 +145,11 @@ func _follow(delta: float, is_playing: bool) -> void:
 	_calm = maxf(_calm - delta, 0.0)
 	_alone = move_toward(_alone, 0.0 if has_face else 1.0, delta / ALONE_S)
 	_breath = fposmod(_breath + delta / AvatarRig.BREATH_S, 1.0) if is_playing else 0.0
+	if posing != null:
+		_edited.advance(0.0, false)
+		rig.stand()
+		return
+	poses.advance(delta, is_playing)
 	var strength: float = _data["strength"]
 	for side: String in rig.arms:
 		_follow_hand(delta, side)
@@ -124,6 +163,21 @@ func _follow(delta: float, is_playing: bool) -> void:
 	)
 	var blink := _own_blink(delta) * _alone if is_playing else 0.0
 	face.follow(delta, _number, strength, blink, _data["expression"], _data["mouth"])
+
+
+## What scripts add to the bones, see `SceneRegistry.BONE`.
+func _add_turns() -> void:
+	if rig == null:
+		return
+	rig.added = {}
+	for field: String in _data:
+		if field.begins_with(SceneRegistry.BONE):
+			rig.added[field.trim_prefix(SceneRegistry.BONE)] = to_turn(_data[field])
+
+
+## The angles are in degrees, as everywhere in a project.
+static func to_turn(angles: Array) -> Quaternion:
+	return Quaternion.from_euler(SceneMath.to_vector(angles) * (PI / 180.0))
 
 
 func _follow_hand(delta: float, side: String) -> void:
@@ -164,6 +218,8 @@ func _on_loaded(loaded: Node3D) -> void:
 	var skeleton := model.get_node(AvatarLoader.SKELETON) as Skeleton3D
 	var place := global_transform.affine_inverse() * skeleton.global_transform
 	rig = AvatarRig.new(skeleton, place)
+	rig.poses = _edited if posing != null else poses
+	_add_turns()
 	face = AvatarFace.new(model)
 	springs = AvatarSprings.new(model, skeleton)
 	_calm = 0.0

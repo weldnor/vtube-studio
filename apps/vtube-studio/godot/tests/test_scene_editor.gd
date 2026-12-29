@@ -1409,3 +1409,102 @@ func picture_of(name: String) -> void:
 	if folder != "":
 		await RenderingServer.frame_post_draw
 		screen.get_texture().get_image().save_png(folder.path_join(name + ".png"))
+
+
+func test_a_pose_is_made_with_the_mouse() -> void:
+	await open()
+	var inspector := editor.inspector
+	editor.edit.add("avatar", copy_of("res://tests/avatars/simple.vrm", at("assets/simple.vrm")))
+	check(await until(func() -> bool: return editor.edit.selected == "simple"), "added")
+	check(await until(func() -> bool: return not inspector.edit_pose.disabled, 20000), "loaded")
+	var id := editor.edit.selected
+	var before := model.to_text()
+	inspector.pose_edit_requested.emit()
+	await frames(8)
+	check(inspector.pose_panel.visible and not inspector._content.visible, "the panel is open")
+	var avatar: SceneAvatar = editor.runtime.objects[id].content
+	var view := editor.view_3d
+	view.focus_selected()
+	await frames(8)
+
+	# A joint, then a circle around it.
+	await click(view.global_position + view.joint_point("LeftLowerArm"))
+	check_eq(editor.pose.bone, "LeftLowerArm", "chosen")
+	check_eq(editor.edit.selected, id, "the avatar stays selected")
+	var hand := avatar.rig.bone_place("LeftHand").origin
+	var from := view.global_position + view.gizmo.grab_point(1)
+	button(from, MOUSE_BUTTON_LEFT, true)
+	await frames()
+	for i in 4:
+		var move := InputEventMouseMotion.new()
+		move.position = from + Vector2(12, 0) * (i + 1)
+		move.global_position = move.position
+		move.relative = Vector2(12, 0)
+		screen.push_input(move)
+		await frames()
+	button(from + Vector2(48, 0), MOUSE_BUTTON_LEFT, false)
+	await frames(8)
+	var turned: Array = editor.pose.values()["rotation"]
+	check(absf(turned[1]) > 5.0, "turned around Y: %s" % [turned])
+	check(await until(
+		func() -> bool: return avatar.rig.bone_place("LeftHand").origin.distance_to(hand) > 0.01
+	), "the hand moves with the forearm")
+	check_eq(model.to_text(), before, "the project is the same")
+	await key(KEY_Z, false, true)
+	check(absf(editor.pose.values()["rotation"][1]) < 0.1, "the drag is one step")
+	await key(KEY_Z, true, true)
+	check_eq(editor.pose.values()["rotation"], turned, "and back")
+	await key(KEY_DELETE)
+	check_eq(value(id, "type"), "avatar", "Delete does not remove the avatar")
+
+	# The other arm is a mirror.
+	inspector.pose_panel.copy_side.pressed.emit()
+	await frames(8)
+	var left := avatar.rig.bone_place("LeftHand").origin
+	var right := avatar.rig.bone_place("RightHand").origin
+	check((left * Vector3(-1, 1, 1)).distance_to(right) < 0.001, "a mirror: %s %s" % [left, right])
+
+	# Another object is selected for a while.
+	editor.edit.select("tree")
+	await frames(8)
+	check(not editor.pose.is_open and inspector._content.visible, "closed")
+	editor.edit.select(id)
+	editor.edit_pose()
+	await frames(8)
+	avatar = editor.runtime.objects[id].content
+	check(avatar.rig.bone_place("LeftHand").origin.distance_to(left) < 0.001, "it goes on")
+
+	inspector.pose_panel.file_name.text = " "
+	inspector.pose_panel.save.pressed.emit()
+	check(inspector.pose_panel.error.visible, "a name is needed")
+	inspector.pose_panel.file_name.text = "Hello"
+	inspector.pose_panel.save.pressed.emit()
+	await frames(8)
+	check_eq(value(id, "pose"), "assets/Hello.vrma", "given to the avatar")
+	check_eq(model.errors, PackedStringArray(), "errors")
+	check(not editor.pose.is_open, "closed")
+	check(avatar.rig.bone_place("LeftHand").origin.distance_to(left) < 0.001, "stands as it was made")
+
+	# The same file again, and another one with a name that is taken.
+	model.files.file_replaced.connect(editor.runtime.reload)  # as `EditorScreen` does
+	editor.edit_pose()
+	check_eq(inspector.pose_panel.file_name.text, "Hello", "the same name")
+	editor.pose.select("Hips")
+	editor.pose.set_values({"position": [0.0, -20.0, 0.0]})
+	inspector.pose_panel.save.pressed.emit()
+	await frames(8)
+	check_eq(value(id, "pose"), "assets/Hello.vrma", "written again")
+	var hips := avatar.rig.bone_place("Hips").origin.y
+	check(absf(avatar.rig.hips_height() - hips - 0.2) < 0.001, "and shown: %s" % hips)
+	model.scenes.set_object_value("main", id, "pose", "builtin:poses/sit.vrma")
+	await frames(8)
+	editor.edit_pose()
+	inspector.pose_panel.file_name.text = "Hello"
+	inspector.pose_panel.save.pressed.emit()
+	check_eq(value(id, "pose"), "assets/Hello_2.vrma", "the old file stays")
+	editor.edit_pose()
+	editor.pose.reset_all()
+	editor.pose.cancel()
+	await frames(8)
+	check(avatar.posing == null, "forgotten")
+	close()

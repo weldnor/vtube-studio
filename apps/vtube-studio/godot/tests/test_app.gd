@@ -1125,15 +1125,17 @@ func test_cancel_an_import() -> void:
 	var file := FileAccess.open(hero, FileAccess.WRITE)
 	var block := PackedByteArray()
 	block.resize(1 << 22)
-	for i in 40:
+	for i in 2:
 		file.store_buffer(block)
 	file.close()
 	var before := editor.model.to_text()
+	ProjectFiles.is_held = true  # the disk may be faster than a frame
 	await drop([hero])
 	var card := editor.import_card
 	check(await until(func() -> bool: return "Copying hero.vrm" in card.text()), "progress is shown")
 	check(card.cancel.is_visible_in_tree(), "Cancel")
 	card.cancel.pressed.emit()
+	ProjectFiles.is_held = false
 	await frames(3)
 	check(not card.visible, "the card is gone")
 	check_eq(editor.model.to_text(), before, "nothing is added")

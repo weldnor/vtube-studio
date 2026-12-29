@@ -149,8 +149,8 @@ func test_every_cause_and_action() -> void:
 		# is said.
 		await pick(tab.add_action, i)
 		check_eq(model.events.actions("event")[-1]["type"], types[i], "added")
-		if types[i] in ["animation", "sound", "scene_sound"]:
-			check(not model.event_problems.is_empty(), "no clips, and no sound is chosen yet")
+		if types[i] in ["animation", "sound", "scene_sound", "pose"]:
+			check(not model.event_problems.is_empty(), "no clips and avatars, and no sound is chosen yet")
 			model.undo()
 		else:
 			check_eq(model.errors, PackedStringArray(), types[i])

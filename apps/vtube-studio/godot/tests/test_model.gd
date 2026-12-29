@@ -741,7 +741,7 @@ func test_all_uses_of_files_are_found() -> void:
 			"id": "main", "script": "scripts/main.lua",
 			"objects": [
 				{"id": "gift", "type": "model", "model": "assets/gift.glb", "script": "scripts/gift.lua"},
-				{"id": "me", "type": "avatar", "avatar": "assets/me.vrm"},
+				{"id": "me", "type": "avatar", "avatar": "assets/me.vrm", "pose": "assets/sit.vrma"},
 				{"id": "logo", "type": "image", "image": "C:/far/logo.png"},
 				{"id": "snow", "type": "particles", "image": "assets/leaf.png"},
 			],
@@ -751,6 +751,7 @@ func test_all_uses_of_files_are_found() -> void:
 			{"type": "node", "node": "photo", "values": {"image": "assets/night.png", "fit": "cover"}},
 			{"type": "node", "node": "color", "values": {"lut": "assets/night.cube"}},
 			{"type": "sound", "file": "assets/bell.ogg", "volume": -6}, {"type": "sound"},
+			{"type": "pose", "scene": "main", "object": "me", "pose": "assets/wave.vrma"},
 		]}],
 	}
 	var found := AssetUsage.of(state)
@@ -768,11 +769,13 @@ func test_all_uses_of_files_are_found() -> void:
 		"assets/gift.glb": ["model", "", "", "main", "gift", "model", "", -1],
 		"scripts/gift.lua": ["script", "", "", "main", "gift", "script", "", -1],
 		"assets/me.vrm": ["avatar", "", "", "main", "me", "avatar", "", -1],
+		"assets/sit.vrma": ["pose", "", "", "main", "me", "pose", "", -1],
 		"C:/far/logo.png": ["image", "", "", "main", "logo", "image", "", -1],
 		"assets/leaf.png": ["image", "", "", "main", "snow", "image", "", -1],
 		"assets/night.png": ["image", "photo", "image", "", "", "", "night", 1],
 		"assets/night.cube": ["lut", "color", "lut", "", "", "", "night", 2],
 		"assets/bell.ogg": ["sound", "", "", "", "", "file", "night", 3],
+		"assets/wave.vrma": ["pose", "", "", "", "", "pose", "night", 5],
 	}, "all places")
 	check_eq(found.size(), paths.size(), "each once, and nothing for an empty value")
 	var kinds := found.map(func(usage: AssetUsage) -> String: return usage.kind)

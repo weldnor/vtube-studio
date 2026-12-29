@@ -26,7 +26,7 @@ An event changes the scene by itself when something happens. The "Events" tab re
 | "For a time" | for the given time; a repeat starts the time again |
 | "Toggle" | the first time turns it on, the second time turns it off |
 
-Actions: show or hide an object, play a clip of a model, show a camera or a scene, change the parameters of a node, mute or unmute it, play a sound, play or stop a "Sound" object, send a signal.
+Actions: show or hide an object, play a clip of a model, [move an avatar](avatars.md#poses-and-animations), show a camera or a scene, change the parameters of a node, mute or unmute it, play a sound, play or stop a "Sound" object, send a signal.
 "While on air" limits the event to one scene.
 
 - **Everything is temporary:** events do not change the project file or the `Ctrl+Z` history. If you change the same field yourself, your value stays.

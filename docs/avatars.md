@@ -33,6 +33,7 @@ To add a character to your own scene, use "Add object" or drag a `.vrm` file int
 - **"Arms follow your hands"**: the arms and fingers of the character repeat yours while your hands are visible in the frame, otherwise the arms are down. The application guesses the elbows.
   The arms may pass through clothes or hair. On a slow computer you can turn this off: the hand model will not work.
 - **"Mouth"** is what the mouth follows: "Camera", "Microphone" or "Camera and microphone", see [Mouth driven by voice](#mouth-driven-by-voice).
+- **"Pose or animation"** is what the character does besides following you, see [Poses and animations](#poses-and-animations).
 - **"Physics"**: hair and clothes swing if the model describes it.
 - **A hat on the character:** select "Avatar", add "Head" to it, and a hat to "Head". With another model you may have to move the hat.
 - **An object in the character's hand:** select "Avatar", add "Hand" to it, and a model to "Hand", see [Hands](tracking.md#hands).
@@ -40,6 +41,26 @@ To add a character to your own scene, use "Add object" or drag a `.vrm` file int
 
 A webcam sees the turn of the head, the mouth, blinking and eyebrows well. Squinting, cheeks and the difference between the halves of the face are worse, and the tongue and body are not tracked. For good arm movements, keep your whole hands in the frame and in good light, see [Hands](tracking.md#hands).
 If a calm face looks like a smile or the character looks to the side, [calibrate](tracking.md#objects-follow-the-face).
+
+## Poses and animations
+
+The character can sit, dance or stand with its hands on the hips and still turn its head, blink and talk with you.
+
+- **All the time:** select "Avatar" and choose a file in the "Pose or animation" field. An animation is repeated. While your hands are visible, the arms follow them.
+- **For a moment:** make an [event](events.md) with the action "Move an avatar". "Once" plays the animation and goes back, "While the event is on" keeps the pose until the event ends.
+  An animation that is played once moves the arms even if your hands are visible.
+- **From a script:** `self:play("builtin:poses/wave.vrma")`, see [Bones and poses](scripts.md#bones-and-poses).
+
+One pose changes to another smoothly. There are eight built-in ones: "Wave", "Bow", "Clap", "Cheer", "Dance", "Sit", "Hands On Hips" and "Victory".
+You can also import any `.vrma` file (VRM Animation): it fits every character. Only the movements of the body are taken from it, not the expressions and the direction of the eyes.
+
+**Your own pose.** Select "Avatar" on the "Scene" tab and press "Edit pose...". You start from the pose that is chosen in the field.
+
+1. Click a joint in the 3D view and turn it with the circles, or change the numbers on the right. The fingers appear when you choose a hand. The hips can also be moved: `W` moves, `E` turns.
+2. "Copy to other side" makes the other arm or leg do the same. `Ctrl+Z` takes back a step.
+3. Give the pose a name and press "Save pose". It is saved as a `.vrma` file in the `assets` folder and given to the avatar. Until then it is not on air.
+
+To show your pose on a key, clear the "Pose or animation" field after saving and choose the file in an event.
 
 ## Mouth driven by voice
 
