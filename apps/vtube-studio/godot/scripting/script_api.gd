@@ -93,6 +93,11 @@ func kind(target: String, id: String, field: String) -> Variant:
 		return "vector3"
 	if type == SceneTimers.TYPE and field == "time_left":
 		return "float"
+	if field.begins_with(SceneRegistry.BONE):
+		if SceneRegistry.is_bone(type, field):
+			return SceneRegistry.BONE_TURN["kind"]
+		var name := field.trim_prefix(SceneRegistry.BONE)
+		return _fail("there is no bone '%s', for example: Head, Spine, LeftUpperArm, RightHand" % name)
 	var fields := SceneRegistry.fields(type)
 	if fields.has(field) and field != "links":
 		return fields[field]["kind"]
@@ -178,6 +183,22 @@ func has_node(id: String) -> Variant:
 
 func is_timer(id: String) -> bool:
 	return _commands.object_type(scene, id) == SceneTimers.TYPE
+
+
+func is_avatar(id: String) -> bool:
+	return _commands.object_type(scene, id) == "avatar"
+
+
+## Plays a pose or an animation of the project, or a built-in one, once.
+func play_pose(id: String, path: String) -> Variant:
+	if not path.begins_with(Assets.BUILTIN) and not _is_below(path, _commands.base.path.get_base_dir()):
+		return _fail("cannot play '%s': the file must be in the folder of the project" % path)
+	var error := _commands.play_pose(scene, id, path)
+	return true if error == "" else _fail(error)
+
+
+func stop_pose(id: String) -> void:
+	_commands.stop_pose(scene, id)
 
 
 ## `seconds` becomes the wait time of the timer, null leaves it as it is.

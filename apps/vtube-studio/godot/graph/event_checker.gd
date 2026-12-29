@@ -137,6 +137,8 @@ func _read_fields(source: Dictionary, fields: Dictionary, target: Dictionary) ->
 					error = "there is no scene '%s'" % value
 			"object", "camera":
 				error = _check_object(source.get("scene"), value, spec["kind"] == "camera")
+				if error == "" and source.get("type") == "pose":
+					error = _check_avatar(source["scene"], value)
 			"clip":
 				error = _check_clip(source, value)
 			"node":
@@ -158,6 +160,9 @@ func _read_fields(source: Dictionary, fields: Dictionary, target: Dictionary) ->
 				elif spec["kind"] in Assets.FILE_KINDS:
 					if not Assets.exists(Assets.resolve(value, _base_dir)):
 						error = "file '%s' was not found" % value
+					elif spec["kind"] == "pose":
+						error = AvatarMotion.check(Assets.resolve(value, _base_dir))
+						error = "file '%s' %s" % [value, error] if error != "" else ""
 		if error != "":
 			_add(error)
 			if spec["kind"] not in ["key", "scene", "object", "camera", "clip", "node"]:
@@ -185,6 +190,13 @@ func _check_object(scene: Variant, id: Variant, is_camera: bool) -> String:
 	if is_camera and object["type"] != "camera":
 		return "object '%s' in scene '%s' is not a camera" % [id, scene]
 	return ""
+
+
+func _check_avatar(scene: Variant, id: Variant) -> String:
+	var object := _find_object(scene, id)
+	if object.is_empty() or object["type"] == "avatar":
+		return ""
+	return "object '%s' in scene '%s' is not an avatar" % [id, scene]
 
 
 func _check_clip(source: Dictionary, clip: Variant) -> String:

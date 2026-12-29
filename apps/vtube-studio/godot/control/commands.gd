@@ -43,9 +43,11 @@ func set_object(source: String, scene: String, object: String, values: Dictionar
 	var fields := SceneRegistry.fields(data["type"])
 	var ready := {}
 	for field: String in values:
-		if not fields.has(field) or field in ["name", "parent", "script", "links"]:
+		var is_bone := SceneRegistry.is_bone(data["type"], field)
+		if not is_bone and not fields.has(field) or field in ["name", "parent", "script", "links"]:
 			return "object '%s' has no field '%s' to change" % [object, field]
-		var error := _prepare(fields[field], field, values[field], ready)
+		var spec: Dictionary = SceneRegistry.BONE_TURN if is_bone else fields[field]
+		var error := _prepare(spec, field, values[field], ready)
 		if error != "":
 			return "object '%s': %s" % [object, error]
 	for field: String in ready:
@@ -138,6 +140,22 @@ func play(scene: String, object: String, clip: String) -> String:
 		return "there is no model '%s' in scene '%s'" % [object, scene]
 	_plays.append([scene, object, clip])
 	return ""
+
+
+## The same with a pose or an animation of an avatar, `path` is as in the project.
+func play_pose(scene: String, object: String, path: String) -> String:
+	if _find_object(scene, object).get("type") != "avatar":
+		return "there is no avatar '%s' in scene '%s'" % [object, scene]
+	var ready := {}
+	var error := _prepare(EventRegistry.ACTIONS["pose"]["fields"]["pose"], "pose", path, ready)
+	if error == "":
+		_plays.append([scene, object, ready["pose"]])
+	return error
+
+
+## Ends what `play_pose` has started.
+func stop_pose(scene: String, object: String) -> void:
+	_plays.append([scene, object, ""])
 
 
 ## Plays the sound file once after the next flush, `path` is as in the project.
@@ -384,12 +402,14 @@ func _prepare(spec: Dictionary, field: String, new_value: Variant, target: Dicti
 	var error := ParamSpec.check(spec, new_value)
 	if error != "":
 		return "'%s' %s" % [field, error]
-	if spec["kind"] in Assets.FILE_KINDS:
+	if spec["kind"] in Assets.FILE_KINDS and new_value != "":
 		new_value = Assets.resolve(new_value, base.path.get_base_dir())
 		if not Assets.exists(new_value):
 			return "file '%s' was not found" % new_value
 		if spec["kind"] == "avatar" and AvatarLoader.check(new_value) != "":
 			return "file '%s' %s" % [new_value, AvatarLoader.check(new_value)]
+		if spec["kind"] == "pose" and AvatarMotion.check(new_value) != "":
+			return "file '%s' %s" % [new_value, AvatarMotion.check(new_value)]
 	target[field] = new_value
 	return ""
 
@@ -432,5 +452,7 @@ static func _saved_value(project: Project, key: Array) -> Variant:
 		return scene.get(key[2])
 	for object: Dictionary in scene.get("objects", []):
 		if object["id"] == key[2]:
+			if SceneRegistry.is_bone(object["type"], key[3]):
+				return SceneRegistry.BONE_TURN["default"]
 			return object.get(key[3])
 	return null

@@ -5,6 +5,7 @@ extends RefCounted
 const HATS := Assets.BUILTIN + "hats/"
 const FOLDERS: Array[String] = ["hats", "models"]
 const AVATARS := "avatars"
+const POSES := "poses"
 const IMAGE_FOLDERS: Array[String] = ["particles", "backgrounds", "avatar"]
 
 
@@ -15,11 +16,11 @@ static func built_in() -> PackedStringArray:
 
 ## Godot does not import characters, so they are plain files.
 static func built_in_avatars() -> PackedStringArray:
-	var result: PackedStringArray = []
-	for file in DirAccess.get_files_at(Assets.BUILTIN_DIR + AVATARS):
-		if file.get_extension() in Assets.AVATAR_EXTENSIONS:
-			result.append(Assets.BUILTIN + AVATARS.path_join(file))
-	return result
+	return _list_plain(AVATARS, Assets.AVATAR_EXTENSIONS)
+
+
+static func built_in_poses() -> PackedStringArray:
+	return _list_plain(POSES, Assets.POSE_EXTENSIONS)
 
 
 static func built_in_images() -> PackedStringArray:
@@ -30,6 +31,7 @@ static func built_in_images() -> PackedStringArray:
 static func title(path: String) -> String:
 	var is_built_in := (
 		path in built_in() or path in built_in_images() or path in built_in_avatars()
+		or path in built_in_poses()
 	)
 	return path.get_file().get_basename().capitalize() if is_built_in else path.get_file()
 
@@ -42,6 +44,14 @@ static func titles(paths: PackedStringArray) -> Array:
 	for i in paths.size():
 		var is_unique := names.count(names[i]) == 1
 		result.append(names[i] if is_unique else paths[i].trim_prefix(ProjectFiles.ASSETS + "/"))
+	return result
+
+
+static func _list_plain(folder: String, extensions: Array[String]) -> PackedStringArray:
+	var result: PackedStringArray = []
+	for file in DirAccess.get_files_at(Assets.BUILTIN_DIR + folder):
+		if file.get_extension() in extensions:
+			result.append(Assets.BUILTIN + folder.path_join(file))
 	return result
 
 

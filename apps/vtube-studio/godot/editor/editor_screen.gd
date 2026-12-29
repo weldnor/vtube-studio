@@ -301,7 +301,7 @@ func drop_files(paths: PackedStringArray) -> void:
 	_skipped_files.clear()
 	_skipped_reason = ""
 	for path in paths:
-		if Assets.kind_of(path) in ["", "lut", "sound"]:
+		if Assets.kind_of(path) in ["", "lut", "sound", "pose"]:
 			_skipped_files.append(path.get_file())
 		else:
 			fits.append(path)

@@ -35,7 +35,7 @@ local PARTS, PLACE = {}, {}
 
 local builtin = {}
 local owners = setmetatable({}, {__mode = 'k'})
-local common, timer = {}, {}
+local common, timer, avatar = {}, {}, {}
 
 local vector = {__metatable = false}
 local function axis_of(self, key)
@@ -91,6 +91,48 @@ local function pack(...)
 	return list
 end
 
+-- `self.bones.Head.rotation` is the field 'bone:Head' of the avatar.
+local all_bones = {}
+local function bones_of(id)
+	if all_bones[id] then return all_bones[id] end
+	local list = {}
+	local function check(field)
+		if field ~= 'rotation' then
+			error("a bone has only 'rotation', not '" .. tostring(field) .. "'", 3)
+		end
+	end
+	all_bones[id] = setmetatable({}, {
+		__metatable = false,
+		__index = function(_, name)
+			if list[name] then return list[name] end
+			local field = 'bone:' .. tostring(name)
+			if not kind('object', id, field) then error(why(), 2) end
+			list[name] = setmetatable({}, {
+				__metatable = false,
+				__index = function(_, key)
+					check(key)
+					local x = read('object', id, field)
+					if x == nil then error(why(), 2) end
+					return setmetatable({[PARTS] = {x, part(2), part(3)}, [PLACE] = {'object', id, field}}, vector)
+				end,
+				__newindex = function(_, key, value)
+					check(key)
+					local ok
+					if value == nil then
+						ok = write('object', id, field, nil)
+					else
+						ok = write_vector('object', id, field, numbers(value))
+					end
+					if not ok then error(why(), 2) end
+				end,
+			})
+			return list[name]
+		end,
+		__newindex = function() error('change the rotation of a bone: bones.Head.rotation = {0, 20, 0}', 2) end,
+	})
+	return all_bones[id]
+end
+
 local known = {}
 local function proxy(target, id, title)
 	local key = target .. ':' .. id
@@ -110,6 +152,9 @@ local function proxy(target, id, title)
 		if has_methods then
 			if common[field] then return common[field] end
 			if timer[field] and api.is_timer(id) then return timer[field] end
+			if (avatar[field] or field == 'bones') and api.is_avatar(id) then
+				return avatar[field] or bones_of(id)
+			end
 		end
 		local size = size_of(field)
 		if not size then
@@ -203,6 +248,12 @@ function timer.start(me, seconds)
 end
 function timer.stop(me) api.stop_timer(id_of(me, 'stop')) end
 function timer.is_stopped(me) return api.is_timer_stopped(id_of(me, 'is_stopped')) end
+function avatar.play(me, path)
+	local id = id_of(me, 'play')
+	check_text('play', path)
+	if not api.play_pose(id, path) then error(why(), 2) end
+end
+function avatar.stop(me) api.stop_pose(id_of(me, 'stop')) end
 
 scene = proxy('scene', '', 'scene')
 head = proxy('head', '', 'head')
@@ -317,6 +368,7 @@ func run(text: String) -> Problem:
 			"show_camera": api.show_camera, "play_sound": api.play_sound, "send": api.send, "log": api.write_log,
 			"object": api.object, "is_timer": api.is_timer, "start_timer": api.start_timer,
 			"stop_timer": api.stop_timer, "is_timer_stopped": api.is_timer_stopped,
+			"is_avatar": api.is_avatar, "play_pose": api.play_pose, "stop_pose": api.stop_pose,
 			"has_function": api.has_function, "call": _call_other, "emit": _emit, "listen": _listen,
 		}
 	)

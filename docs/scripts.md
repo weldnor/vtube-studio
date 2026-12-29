@@ -35,6 +35,8 @@ You can also write in your own editor ("Open externally"): a saved file is appli
 | `self:emit("hit", data)` | send a signal on behalf of the object: only those connected to it get it |
 | `object("tree"):connect("hit", handler)` | call the `handler` function when the object sends the signal; `disconnect` with the same values disconnects |
 | `object("timer"):start(3)`, `:stop()`, `:is_stopped()` | a timer: start it (without a number, for "Wait time"), stop it, ask for its state; `time_left` is how many seconds are left |
+| `self.bones.Head.rotation` | the turn that the script adds to a bone of an avatar, see [Bones and poses](#bones-and-poses) |
+| `object("avatar"):play("assets/wave.vrma")`, `:stop()` | play a pose or an animation of an avatar once, end it. `pose` is the field with the one that it keeps |
 | `print(...)` | write to the log |
 
 Of the Lua libraries there are `math`, `string` and `table`. The `id`s of objects and nodes are in the `.vtube` file.
@@ -114,6 +116,37 @@ end)
 - You can pass numbers, texts, `true`, `false` and tables of them. The receiver sees a copy.
 - A call is written with a colon. If the called function fails, its script stops, and the caller gets `nil`.
 - By the time of `start()` all scripts of the scene are loaded, so it can call the functions of any object.
+
+## Bones and poses
+
+A script of an "Avatar" object, or `object("avatar")` in another script, can turn single bones. The turn is **added** to what the tracking and the pose do,
+so the character goes on following you. Hats and things in the hands move together with the bones.
+
+The rotation is in degrees, inside of the bone above: `x` bends forward, `y` turns to the left hand of the character, `z` tilts to its right shoulder. `nil` takes the turn away.
+A character is in a T pose at first, so `z = 70` raises its hanging left arm to the side, and `z = -70` the right one.
+
+This nods to music or a voice, and `F5` waves:
+
+```lua
+local time = 0
+
+function update(dt)
+  time = time + dt
+  self.bones.Head.rotation = {x = math.sin(time * 6) * 8 * tracking.voice, y = 0, z = 0}
+end
+
+function on_key(key)
+  if key == "F5" then
+    self:play("builtin:poses/wave.vrma")
+  elseif key == "F6" then
+    self.pose = self.pose == "" and "builtin:poses/sit.vrma" or ""
+  end
+end
+```
+
+The bones are `Hips`, `Spine`, `Chest`, `UpperChest`, `Neck`, `Head`, and with `Left` or `Right` before the name `Shoulder`, `UpperArm`, `LowerArm`, `Hand`, `UpperLeg`, `LowerLeg`, `Foot`, `Toes`, `Eye`,
+and the fingers: `ThumbMetacarpal`, `ThumbProximal`, `ThumbDistal`, then `Index`, `Middle`, `Ring` and `Little` with `Proximal`, `Intermediate` and `Distal`, for example `LeftIndexProximal`.
+A bone that the character does not have is ignored.
 
 ## Good to know
 

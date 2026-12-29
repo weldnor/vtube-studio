@@ -26,6 +26,9 @@ const TEMPORARY := ".tmp"
 const WARM_FRAMES := 30
 const WARM_REST := 3
 
+## For tests: a copy waits after its first part while it is set, as on a slow disk.
+static var is_held := false
+
 
 ## One file to import. The caller fills in the first two fields.
 class Item:
@@ -146,7 +149,7 @@ func folder() -> String:
 func list(extensions: Array[String] = []) -> PackedStringArray:
 	var wanted := extensions if not extensions.is_empty() else (
 		Assets.MODEL_EXTENSIONS + Assets.AVATAR_EXTENSIONS + Assets.IMAGE_EXTENSIONS
-		+ Assets.LUT_EXTENSIONS + Assets.SOUND_EXTENSIONS
+		+ Assets.LUT_EXTENSIONS + Assets.SOUND_EXTENSIONS + Assets.POSE_EXTENSIONS
 	)
 	var found: PackedStringArray = []
 	var base := folder().path_join(ASSETS)
@@ -164,6 +167,18 @@ func list(extensions: Array[String] = []) -> PackedStringArray:
 		if path.get_extension().to_lower() in wanted and not parts.has(path):
 			result.append(path)
 	return result
+
+
+## Writes a pose that was made here. `path` is as in the project, and a file that is there is replaced.
+## Returns an error text, or an empty string.
+func write_pose(path: String, content: PackedByteArray) -> String:
+	var file := resolve(path)
+	DirAccess.make_dir_recursive_absolute(file.get_base_dir())
+	var error := ProjectStore.write_bytes(file, content)
+	if error == "":
+		AvatarMotion.forget(file)
+		file_replaced.emit(file)
+	return error
 
 
 ## Paths of the scripts in "scripts", as they are written in a project.
@@ -358,7 +373,7 @@ func _is_ready(item: Item) -> bool:
 	var full := resolve(item.file)
 	if _model.to_project_path(full).is_absolute_path() or not FileAccess.file_exists(full):
 		return false
-	if item.kind == "script":
+	if item.kind in ["script", "pose"]:
 		return true
 	if item.kind == "sound":
 		return SoundFiles.is_fresh(full)
@@ -494,6 +509,7 @@ func _finish() -> void:
 		AssetCache.forget(job.target)
 		EventChecker.forget(job.target)
 		SoundFiles.forget(job.target)
+		AvatarMotion.forget(job.target)
 		thumbnails.forget(job.target)
 	for how: String in job.samples:
 		if job.is_copied_file:
@@ -690,6 +706,10 @@ static func _copy_and_read(job: Job) -> void:
 		job.sound = SoundFiles.read(file)
 		if job.sound == null:
 			job.error = "Cannot open '%s': the file %s." % [name, SoundFiles.NOT_READABLE]
+	if job.kind == "pose":
+		var error := AvatarMotion.read_error(file)
+		if error != "":
+			job.error = "Cannot open '%s': the file %s." % [name, error]
 	if job.kind == "avatar":
 		job.about = AvatarLoader.read_about(file)
 		var error: String = job.about[1]["error"]
@@ -739,6 +759,8 @@ static func _copy_file(job: Job, from: String, to: String) -> String:
 			return error_string(target.get_error())
 		left -= block.size()
 		job.copied += block.size()
+		while is_held and not job.is_cancelled:
+			OS.delay_msec(1)
 	target.flush()
 	var error := target.get_error()
 	return error_string(error) if error != OK else ""

@@ -9,6 +9,7 @@ const FILE_TITLES: Dictionary = {
 	"lut": ["Choose a color table", "Color tables"],
 	"script": ["Choose a script", "Lua scripts"],
 	"sound": ["Choose a sound", "Sounds"],
+	"pose": ["Choose a pose or an animation", "VRM animations"],
 	"any": ["Import a file", "All supported files"],
 }
 
