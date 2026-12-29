@@ -54,3 +54,11 @@ def test_run_module_passes_arguments_and_exit_code(
 def test_run_module_refuses_other_modules(capsys: pytest.CaptureFixture[str]) -> None:
     assert bundle.run_module(["vtube", "--run-module", "os"]) == 2
     assert "usage" in capsys.readouterr().out
+
+
+def test_the_build_contains_every_module() -> None:
+    spec = Path(__file__).resolve().parents[4] / "packaging" / "vtube-studio.spec"
+    text = spec.read_text(encoding="utf-8")
+    for module in bundle.MODULES:
+        assert f'"{module}.__main__"' in text, module
+        assert f'"{module}"' in text, module

@@ -77,6 +77,8 @@ var warnings: Array[Warning] = []
 ## Lines about models: who made them and what is allowed.
 var rights: PackedStringArray = []
 var has_models := false
+## Files of the archive that a voice changer takes a voice from.
+var samples: PackedStringArray = []
 
 var _model: ProjectModel
 var _files: ProjectFiles
@@ -115,6 +117,7 @@ func _init(model: ProjectModel, edited: Dictionary = {}) -> void:
 	for usage in usages:
 		if _files.is_outside(usage.path):
 			_add_used(usage, state, texts)
+	_find_samples(state)
 	project.text = ProjectStore.to_text(state)
 	project.size = project.text.to_utf8_buffer().size()
 	for path: String in texts:
@@ -171,6 +174,20 @@ func _add_used(usage: AssetUsage, state: Dictionary, texts: Dictionary) -> void:
 		_add_file(path, full, full.get_base_dir().get_file() if is_outside else "")
 	if usage.path != path:
 		usage.set_in(state, path)
+
+
+## `state` has the paths of the archive already.
+func _find_samples(state: Dictionary) -> void:
+	for link in _model.links():
+		if not NodeRegistry.is_constant_input(_model.node_type(link["to"][0]), link["to"][1]):
+			continue
+		for node: Variant in state["nodes"]:
+			if node is Dictionary and node.get("id") == link["from"][0]:
+				var params: Variant = node.get("params", {})
+				var path := str(params.get("file", "")) if params is Dictionary else ""
+				path = _files.normal(path) if path != "" else ""
+				if path != "" and _paths.has(path.to_lower()) and path not in samples:
+					samples.append(path)
 
 
 ## A free place in "assets". A model with parts gets a folder of its own.

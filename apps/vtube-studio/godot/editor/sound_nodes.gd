@@ -7,6 +7,8 @@ extends Node
 signal files_added(items: Array[ProjectFiles.Item])
 ## A recording is in the file.
 signal recorded(path: String)
+## The user takes the advice of a Voice changer node.
+signal video_delay_requested(delay_ms: float)
 
 const HEADPHONES := "Use headphones: with speakers the microphone hears itself and howls."
 const NOTHING_HEARD := "Nothing was heard, so there is no recording."
@@ -14,12 +16,21 @@ const DAMAGED := "The file %s." % SoundFiles.NOT_READABLE
 const CANNOT_PLAY := "The file cannot be played."
 const CANNOT_LISTEN := "Cannot listen here: too many links lead to this place."
 const NOT_YET := "Fix the errors of the project first: this node does not work yet."
+## A tried phrase is long enough for the model to learn the voice and short enough to wait for.
+const MOST_TRIED_S := 20.0
 const GAP := 20.0  # between a node and the one that was made from it
 
 ## What plays the graph, an `AudioGraphRunner`.
 var runner: Object
 ## Gives the runner the newest project, see `LiveShow.run_sound`.
 var update := Callable()
+## Changes the voice, and `is_sending` tells whether an output gets the sound now.
+var voice := VoiceLink.new()
+var is_sending := func() -> bool: return false
+## Gives the video delay that fits the voice, or 0, see `Session.advised_video_delay`.
+var advised_delay := func() -> float: return 0.0
+## For the phrases of "Try it", they are deleted at once.
+var temporary_folder := OS.get_cache_dir()
 ## Gives the folder for recordings.
 var folder: Callable = AppSettings.default_captures_folder
 
@@ -36,6 +47,10 @@ var _with_microphone: Dictionary = {}  # ids of the nodes that get the sound of 
 var _readings: Array[Reading] = []
 var _player := AudioStreamPlayer.new()  # of the recordings
 var _played_take := ""  # node id
+var _tried := ""  # id of the node that tries the voice now
+var _phrase := ""  # path of the recorded phrase
+var _is_converting := false
+var _tries := 0
 
 
 ## A sound file that is being read in another thread.
@@ -51,13 +66,19 @@ func _init(graph: GraphView, model: ProjectModel) -> void:
 	_graph = graph
 	_model = model
 	add_child(_player)
-	_player.finished.connect(func() -> void: _played_take = "")
+	_player.finished.connect(
+		func() -> void:
+			_played_take = ""
+			if _tried != "" and _phrase == "":
+				_tried = ""
+	)
 
 
 ## Call it before the others that use these signals: they stop the runner, and a recording must be
 ## closed before that.
-func start(new_runner: Object) -> void:
+func start(new_runner: Object, new_voice := VoiceLink.new()) -> void:
 	runner = new_runner
+	voice = new_voice
 	runner.connect("recording_failed", _on_recording_failed)
 	_model.opened.connect(forget)
 	_model.graph_changed.connect(_follow_graph)
@@ -66,7 +87,9 @@ func start(new_runner: Object) -> void:
 		func(_path: String) -> void:
 			_files.clear()
 			_read_lengths()
+			voice.reload()
 	)
+	voice.converted.connect(_on_converted)
 	_graph.sound_requested.connect(act)
 
 
@@ -88,6 +111,7 @@ func stop_all() -> void:
 	for id: String in _recording.keys():
 		_stop_recording(id)
 	_stop_take()
+	_stop_try()
 
 
 ## Another project was opened.
@@ -102,7 +126,9 @@ func forget() -> void:
 
 func act(id: String, action: SoundPanel.Action) -> void:
 	_graph.set_sound_error(id, "")
-	if action in [SoundPanel.Action.PLAY, SoundPanel.Action.LISTEN, SoundPanel.Action.RECORD]:
+	if action in [
+		SoundPanel.Action.PLAY, SoundPanel.Action.LISTEN, SoundPanel.Action.RECORD, SoundPanel.Action.TRY
+	]:
 		if update.is_valid():
 			update.call()
 		if not _recording.has(id) and not runner.call("knows", id):
@@ -137,6 +163,19 @@ func act(id: String, action: SoundPanel.Action) -> void:
 			_use_take(id)
 		SoundPanel.Action.SHOW_TAKE:
 			_model.files.show_file(_takes[id])
+		SoundPanel.Action.TRY:
+			if _tried == "":
+				_start_try(id)
+			elif _phrase != "" and not _is_converting:
+				_convert_phrase()
+			else:
+				_stop_try()
+		SoundPanel.Action.DOWNLOAD:
+			voice.agree()
+		SoundPanel.Action.RETRY:
+			voice.retry()
+		SoundPanel.Action.SET_DELAY:
+			video_delay_requested.emit(advised_delay.call())
 
 
 ## Makes a "Sound file" node for each file at the point of the canvas. A single file that comes on such a
@@ -235,9 +274,99 @@ func _stop_recording(id: String) -> void:
 
 
 func _on_recording_failed(id: String, error: String) -> void:
+	if id == _tried:
+		_stop_try()
 	if _recording.has(id):
 		_stop_recording(id)  # what was written before the error is good
 	_graph.set_sound_error(id, error)
+
+
+# --- "Try it": the phrase is recorded without the changer, then converted alone, and nobody else hears it.
+
+func _start_try(id: String) -> void:
+	if is_sending.call():
+		_graph.set_sound_error(id, VoicePanel.OUTPUT_IS_ON + ".")
+		return
+	_stop_take()
+	_tries += 1
+	var name := "vtube-voice-%d-%d" % [OS.get_process_id(), _tries]
+	var path := temporary_folder.path_join(name + ".wav")
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	var error: String = runner.call("start_recording", id, path)
+	if error != "":
+		_graph.set_sound_error(id, error)
+		return
+	_tried = id
+	_phrase = path
+
+
+func _convert_phrase() -> void:
+	if runner.call("stop_recording", _tried) == "":
+		var id := _tried
+		_stop_try()
+		_graph.set_sound_error(id, "Nothing was heard.")
+		return
+	_is_converting = true
+	voice.try_phrase(_phrase, _result_of(_phrase))
+
+
+func _on_converted(result: String, error: String) -> void:
+	# An empty result: the process has stopped, and no answer will come.
+	if not _is_converting or result != "" and result != _result_of(_phrase):
+		if FileAccess.file_exists(result):
+			DirAccess.remove_absolute(result)  # of a try that was stopped
+		return
+	var id := _tried
+	var stream: AudioStream = SoundFiles.read(_result_of(_phrase)) if error == "" else null
+	_stop_try()
+	if stream == null:
+		_graph.set_sound_error(id, error if error != "" else CANNOT_PLAY)
+		return
+	_tried = id
+	_player.stream = stream
+	_player.play()
+
+
+func _stop_try() -> void:
+	if _tried == "":
+		return
+	if _phrase != "":
+		if not _is_converting:
+			runner.call("stop_recording", _tried)
+		for path: String in [_phrase, _result_of(_phrase)]:
+			if FileAccess.file_exists(path):
+				DirAccess.remove_absolute(path)
+	else:
+		_player.stop()
+		_player.stream = null
+	_tried = ""
+	_phrase = ""
+	_is_converting = false
+
+
+static func _result_of(phrase: String) -> String:
+	return phrase.get_basename() + "-changed.wav"
+
+
+func _show_changer(id: String, panel: VoicePanel) -> void:
+	panel.show_voice(voice.state, voice.about, runner.call("changer_latency_ms"))
+	panel.show_delay(advised_delay.call() if voice.state == VoiceLink.WORKING else 0.0)
+	var is_recording := _tried != "" and _phrase != "" and not _is_converting
+	var seconds: float = runner.call("recorded_s", id) if is_recording else 0.0
+	if is_recording and (is_sending.call() or voice.passes()):
+		_stop_try()  # the user has turned an output on, or the voice cannot be changed any more
+		return
+	if seconds >= MOST_TRIED_S:
+		_convert_phrase()
+	var why_not := ""
+	if _is_converting:
+		why_not = VoicePanel.CONVERTING
+	elif is_sending.call():
+		why_not = VoicePanel.OUTPUT_IS_ON
+	elif voice.state not in [VoiceLink.LEARNING, VoiceLink.WORKING]:
+		why_not = VoicePanel.NOT_READY
+	panel.show_try(is_recording, seconds, _tried != "" and _phrase == "", why_not)
 
 
 ## Named as photos and videos, see `Session`.
@@ -292,6 +421,8 @@ func _follow_graph() -> void:
 			_stop_recording(id)
 	if _played_take != "" and is_over.call(_played_take, "AudioRecorder"):
 		_stop_take()
+	if _tried != "" and is_over.call(_tried, "AudioVoice"):
+		_stop_try()
 	for known: Dictionary in [_takes, _files, _lengths]:
 		for id: String in known.keys():
 			if _model.node_type(id) not in SoundPanel.TYPES:
@@ -360,6 +491,8 @@ func _process(_delta: float) -> void:
 	for id: String in _graph.views:
 		if _graph.views[id].sound_panel != null:
 			_show(id, _graph.views[id])
+		if _graph.views[id].voice_panel != null:
+			_show_changer(id, _graph.views[id].voice_panel)
 
 
 func _show(id: String, view: NodeView) -> void:

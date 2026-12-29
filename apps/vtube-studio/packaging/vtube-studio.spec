@@ -48,9 +48,12 @@ hiddenimports = [
     "vtube_tracker.__main__",
     "vtube_output.__main__",
     "vtube_hotkeys.__main__",
+    "vtube_voice.__main__",
     "vtube_mcp.__main__",
 ]
-for package in ("vtube_tracker", "vtube_output", "vtube_hotkeys", "vtube_mcp", "vtube_protocol"):
+for package in (
+    "vtube_tracker", "vtube_output", "vtube_hotkeys", "vtube_voice", "vtube_mcp", "vtube_protocol"
+):
     hiddenimports += collect_submodules(package)
 # Backends that these libraries pick at run time.
 for package in ("pyvirtualcam", "cv2_enumerate_cameras"):

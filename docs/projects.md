@@ -55,3 +55,4 @@ On the other computer, unpack the archive and open the `.vtube` file.
 - **"1 file was not found"** means that the project refers to a missing file. "Show …" opens that place; restore the file or choose another one.
 - **"Scripts have paths of this computer"** means that a script contains the full path of a file. The application does not edit your code: replace the path with `assets/…`.
 - **"Check that you may share these models"** is a reminder that the license of a model may forbid sharing.
+- **"Recording of a voice"** names the samples of a [voice changer](voice.md#another-voice): whoever gets the project gets the recording.

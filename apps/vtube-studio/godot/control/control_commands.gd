@@ -458,7 +458,7 @@ static func _types() -> Dictionary:
 	for type: String in NodeRegistry.TYPES:
 		var data: Dictionary = NodeRegistry.TYPES[type]
 		nodes[type] = {"title": data["title"], "can_mute": NodeRegistry.can_mute(type)}
-		for key: String in ["inputs", "outputs", "params", "max_count"]:
+		for key: String in ["inputs", "outputs", "constants", "params", "max_count"]:
 			if data.has(key):
 				nodes[type][key] = data[key]
 	var objects := {}

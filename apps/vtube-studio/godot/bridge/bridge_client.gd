@@ -1,15 +1,14 @@
 class_name BridgeClient
 extends RefCounted
 ## Connection to the tracker or to the output. A thread keeps it open and moves the data, so
-## a slow frame in Godot never fills the socket: only the latest packet of each type is kept.
+## a slow frame in Godot never fills the socket: only the latest packet of each type is kept. Sound is
+## kept as a whole.
 
 const HOST := "127.0.0.1"
 const RETRY_MS := 300
 const CONNECT_TIMEOUT_MS := 3000
 const CHUNK := 1 << 20
 const IDLE_US := 500
-## Half a second of sound. Later it would only be late.
-const MAX_AUDIO_BLOCKS := 50
 
 
 class Received:
@@ -18,6 +17,8 @@ class Received:
 
 
 var port: int
+## Half a second of sound for the virtual microphone. Later it would only be late.
+var max_audio_blocks := 50
 
 var _name: String
 var _thread := Thread.new()
@@ -25,6 +26,7 @@ var _mutex := Mutex.new()
 # Everything below is shared with the thread and guarded by the mutex.
 var _stopping := false
 var _latest: Dictionary = {}  # packet type -> Received
+var _sound := PackedVector2Array()  # that came
 var _controls: Array[Dictionary] = []
 var _outgoing: Array[PackedByteArray] = []
 # Receivers of the frame -> [frame_id, timestamp_us, width, height, payload].
@@ -57,6 +59,15 @@ func take(type: Protocol.PacketType) -> Received:
 	_mutex.lock()
 	var result: Received = _latest.get(type)
 	_latest.erase(type)
+	_mutex.unlock()
+	return result
+
+
+## All sound that was not taken yet.
+func take_audio() -> PackedVector2Array:
+	_mutex.lock()
+	var result := _sound
+	_sound = PackedVector2Array()
 	_mutex.unlock()
 	return result
 
@@ -100,7 +111,7 @@ func send_audio(sequence: int, timestamp_us: int, frames: PackedVector2Array) ->
 	var data := Protocol.pack_audio(sequence, timestamp_us, frames)
 	_mutex.lock()
 	_audio.append(data)
-	if _audio.size() > MAX_AUDIO_BLOCKS:
+	if _audio.size() > max_audio_blocks:
 		_audio.pop_front()
 	_mutex.unlock()
 
@@ -122,6 +133,7 @@ func _run() -> void:
 				push_error("%s: closing the connection: %s" % [_name, error])
 			_mutex.lock()
 			_latest.clear()
+			_sound.clear()
 			_outgoing.clear()
 			_frames.clear()
 			_audio.clear()
@@ -242,6 +254,8 @@ func _parse() -> String:
 	_mutex.lock()
 	if received.packet.type == Protocol.PacketType.CONTROL:
 		_controls.append(Protocol.unpack_control(received.packet.payload))
+	elif received.packet.type == Protocol.PacketType.AUDIO:
+		_sound.append_array(Protocol.unpack_audio(received.packet.payload))
 	else:
 		_latest[received.packet.type] = received
 	_mutex.unlock()

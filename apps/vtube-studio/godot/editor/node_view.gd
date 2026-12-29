@@ -50,6 +50,8 @@ var microphones: MicrophoneList  # only on a Microphone node
 var meter: LevelMeter
 ## The buttons of a node that plays, previews or records a sound.
 var sound_panel: SoundPanel
+## Only on a Voice changer node.
+var voice_panel: VoicePanel
 
 var _width := WIDTH
 var _category := ""  # empty for an unknown type
@@ -94,6 +96,13 @@ func setup(model: ProjectModel, node_id: String, tracking: Tracking) -> void:
 				# Shrink back to the content.
 				sound_panel.take.visibility_changed.connect(func() -> void: size.y = 0)
 			_add_row(sound_panel)
+		if type == "AudioVoice":
+			voice_panel = VoicePanel.new(_width - 24)
+			voice_panel.action_requested.connect(
+				func(action: SoundPanel.Action) -> void: sound_requested.emit(id, action)
+			)
+			voice_panel.minimum_size_changed.connect(func() -> void: size.y = 0, CONNECT_DEFERRED)
+			_add_row(voice_panel)
 		for key: String in spec["params"]:
 			var control := ParamControl.new()
 			control.setup(key, spec["params"][key], model.param(id, key))

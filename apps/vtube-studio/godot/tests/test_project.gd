@@ -78,6 +78,7 @@ func test_registry_has_all_mvp_nodes() -> void:
 		"AudioSounds": [[], ["audio"]],
 		"AudioMix": [["a", "b", "c", "d"], ["audio"]],
 		"AudioOutput": [["audio"], []],
+		"AudioVoice": [["audio", "sample"], ["audio"]],
 	}
 	for type: String in [
 		"AudioGate", "AudioEq", "AudioLowPass", "AudioHighPass", "AudioCompressor", "AudioLimiter",

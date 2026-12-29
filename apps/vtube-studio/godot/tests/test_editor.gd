@@ -965,6 +965,42 @@ func test_reason_of_a_refused_link() -> void:
 	close()
 
 
+func test_links_into_a_constant_input() -> void:
+	await open([
+		{"id": "mic", "type": "AudioMicrophone", "position": [0, 700]},
+		{"id": "robot", "type": "AudioRobot", "position": [0, 900]},
+		{"id": "file", "type": "AudioFile", "position": [0, 1150]},
+		{"id": "changer", "type": "AudioVoice", "position": [600, 700]},
+	], [link("mic.audio", "robot.audio")])
+	view.fit()
+	await frames()
+	var links := model.links().size()
+	for id: String in ["mic", "robot"]:
+		for path: Array in [
+			[output_at(id, "audio"), input_at("changer", "sample")],
+			[input_at("changer", "sample"), output_at(id, "audio")],
+		]:
+			view.refusal.visible = false
+			await drag(path[0], path[1])
+			check(view.refusal.visible, "%s is refused" % id)
+			check("“sample” needs a “Sound file”" in view._refusal_text.text, view._refusal_text.text)
+	check_eq(model.links().size(), links, "no links")
+	await drag(output_at("mic", "audio"), input_at("changer", "audio"))
+	check_eq(view.constant_lines(), [], "the voice flows")
+	await drag(output_at("file", "audio"), input_at("changer", "sample"))
+	check(not view.refusal.visible, "a file is good")
+	check(link("file.audio", "changer.sample") in model.links(), "linked")
+	await frames()
+	check_eq(view._constant_links.lines.size(), 1, "one dashed line")
+	var order := view.get_children(true)
+	var place := order.find(view._constant_links)
+	check(place > order.find(view.get_node("_connection_layer")), "above the links")
+	check(
+		view.views.values().all(func(node: NodeView) -> bool: return order.find(node) > place), "under the nodes"
+	)
+	close()
+
+
 func test_level_meters() -> void:
 	await open([
 		{"id": "mic", "type": "AudioMicrophone", "position": [0, 700]},
@@ -1077,6 +1113,9 @@ class FakeRunner:
 	func recorded_s(_id: String) -> float:
 		return seconds
 
+	func changer_latency_ms() -> float:
+		return 291.0
+
 	func levels() -> Dictionary:
 		return loud
 
@@ -1126,6 +1165,120 @@ func press(button: Button) -> void:
 	check(not button.disabled, "the button '%s' works" % button.text)
 	button.pressed.emit()
 	await frames()
+
+
+var voice_process: VoiceProcess
+
+
+## Answers "Try it" and remembers what it was told.
+class VoiceProcess:
+	extends VoiceLink
+	var log: Array = []
+
+	func to(new_state: String, more := {}) -> void:
+		_set_state(new_state, {"model": "openvoice", "title": "OpenVoice V2"}.merged(more, true))
+
+	func agree() -> void:
+		log.append("agree")
+
+	func retry() -> void:
+		log.append("retry")
+
+	func try_phrase(file: String, result: String) -> void:
+		log.append([file, result])
+
+
+func open_voice() -> VoicePanel:
+	await open_sounds()
+	voice_process = VoiceProcess.new()
+	sounds.voice = voice_process
+	voice_process.converted.connect(sounds._on_converted)
+	sounds.temporary_folder = folder
+	model.add_node("AudioVoice", Vector2(900, 700))
+	await frames()
+	for id: String in view.views:
+		if model.node_type(id) == "AudioVoice":
+			return view.views[id].voice_panel
+	return null
+
+
+func test_voice_changer_node() -> void:
+	var panel := await open_voice()
+	var show := func(state: String, more := {}) -> String:
+		voice_process.to(state, more)
+		await frames()
+		return panel.status.text + "\n" + (panel.details.text if panel.details.visible else "")
+	var text: String = await show.call("consent", {"bytes": 91_400_000})
+	check("OpenVoice V2 has to be downloaded" in text and VoicePanel.UNCHANGED in text, text)
+	check_eq(panel.button.text, "Download 92 MB", "the size is known before")
+	check(panel.try_button.disabled, "nothing to try yet")
+	await press(panel.button)
+	text = await show.call("downloading", {"bytes": 91_400_000, "done": 45_700_000})
+	check("45 of 92 MB" in text, text)
+	check(panel.progress.visible and is_equal_approx(panel.progress.value, 0.5), "progress")
+	text = await show.call("failed", {"message": "The file is damaged."})
+	check("The file is damaged." in text and VoicePanel.UNCHANGED in text, text)
+	await press(panel.button)
+	check_eq(voice_process.log, ["agree", "retry"], "the buttons")
+	text = await show.call("no_sample")
+	check("“sample”" in text and "Sound file" in text, text)
+	text = await show.call("learning")
+	check(VoicePanel.SILENT in text and not panel.button.visible, text)
+	text = await show.call("working", {"speech_s": 7.2, "is_short": true})
+	check("290 ms" in text and "7 s of speech" in text and not VoicePanel.LESS_CLEAR in text, text)
+	text = await show.call("working", {"model": "meanvc2", "title": "MeanVC2"})
+	check("MeanVC2 works" in text and VoicePanel.LESS_CLEAR in text, text)
+
+	check(not panel.delay_button.is_visible_in_tree(), "the picture has not to wait")
+	sounds.advised_delay = func() -> float: return 130.0
+	var asked: Array = []
+	sounds.video_delay_requested.connect(func(delay: float) -> void: asked.append(delay))
+	await frames()
+	check("130 ms" in panel.delay_text.text, "the advice")
+	await press(panel.delay_button)
+	check_eq(asked, [130.0], "the button sets it")
+	close_sounds()
+
+
+func test_trying_a_voice() -> void:
+	var panel := await open_voice()
+	voice_process.to("working")
+	var is_on := [true]
+	sounds.is_sending = func() -> bool: return is_on[0]
+	await frames()
+	check(panel.try_button.disabled, "not in a call")
+	is_on[0] = false
+	await frames()
+	var before := model.to_text()
+	await press(panel.try_button)
+	check_eq(runner.recording.size(), 1, "records")
+	check("0:05" in panel.try_button.text, panel.try_button.text)
+	await press(panel.try_button)
+	check_eq(runner.recording.size(), 0, "recorded")
+	var paths: Array = voice_process.log[-1]
+	check(FileAccess.file_exists(paths[0]), "the phrase")
+	check(panel.try_button.disabled and panel.try_button.text == VoicePanel.CONVERTING, "waits")
+	Files.tone(paths[1], 0.3)
+	voice_process.converted.emit(paths[1], "")
+	await frames()
+	check(sounds._player.playing, "it is heard here")
+	check_eq(panel.try_button.text, "Stop", "and can be stopped")
+	for path: String in paths:
+		check(not FileAccess.file_exists(path), "nothing is kept")
+	check(await until(func() -> bool: return panel.try_button.text == "Try it"), "over")
+
+	await press(panel.try_button)
+	await press(panel.try_button)
+	voice_process.converted.emit(voice_process.log[-1][1], "No speech was heard.")
+	await frames()
+	var id: String = model.node_ids()[-1]
+	check("No speech was heard." in view.views[id].error_text(), "why not: " + view.views[id].error_text())
+	await press(panel.try_button)
+	is_on[0] = true
+	await frames()
+	check(runner.recording.is_empty(), "an output stops it")
+	check_eq(model.to_text(), before, "nothing for the project")
+	close_sounds()
 
 
 func test_sound_file_node() -> void:

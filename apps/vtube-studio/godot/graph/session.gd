@@ -32,6 +32,10 @@ const MAX_VIDEO_DELAY_MS := 1000.0
 ## The automatic delay moves only by more than this: every change of it is heard.
 const DELAY_STEP_MS := 15.0
 
+## The reports of the virtual camera are about the last second.
+const OLD_REPORTS := 2
+const ADVICE_STEP_MS := 10.0
+
 enum OutputState { OFF, STARTING, ON, FAILED }
 
 ## `runner` of `live` was replaced: take its textures again.
@@ -129,6 +133,8 @@ var _masks_are_late := false  # then waiting would only add latency
 var _drawn_frame_id := -1
 var _drawn_received_us := 0
 var _video_ms := 0.0  # from the camera to the virtual camera, 0 when it is not known
+var _audio_ms := 0.0  # the same for the sound, without the delay of the virtual microphone
+var _old_reports := 0  # of the virtual camera that may still be about the video delay before
 var _transfer := {}  # frame_id and time of the last "sent" message
 
 
@@ -233,8 +239,20 @@ func set_video_delay(delay: float) -> void:
 	if delay == video_delay:
 		return
 	video_delay = delay
+	_old_reports = OLD_REPORTS
 	if output(VIRTUAL_CAMERA).state in [OutputState.STARTING, OutputState.ON]:
 		_open_output(VIRTUAL_CAMERA)
+
+
+## The video delay for a voice that is later than the picture, 0 when the present one is good.
+func advised_video_delay() -> float:
+	var is_known := _video_ms > 0.0 and _audio_ms > 0.0 and _old_reports == 0
+	for id: String in [VIRTUAL_CAMERA, VIRTUAL_MICROPHONE]:
+		is_known = is_known and output(id).state == OutputState.ON
+	if not is_known or _audio_ms - _video_ms < DELAY_STEP_MS:
+		return 0.0
+	var wanted := snappedf(video_delay + _audio_ms - _video_ms, ADVICE_STEP_MS)
+	return wanted if wanted <= MAX_VIDEO_DELAY_MS else 0.0
 
 
 func current_audio_delay() -> float:
@@ -746,6 +764,7 @@ func _on_output_control(message: Dictionary) -> void:
 				_measure_delay(message)
 			elif id == VIRTUAL_CAMERA:
 				_video_ms = float(message.get("total", {}).get("mean", 0.0))
+				_old_reports = maxi(_old_reports - 1, 0)
 			if OUTPUTS.has(id) and id in _fed_outputs():
 				remote_stats.merge(message, true)
 		"disconnected":
@@ -759,6 +778,7 @@ func _on_output_control(message: Dictionary) -> void:
 ## The picture takes longer than the sound, so the sound has to wait for it.
 func _measure_delay(stats: Dictionary) -> void:
 	var audio_ms := float(stats.get("audio_ms", {}).get("mean", 0.0))
+	_audio_ms = audio_ms
 	if audio_ms <= 0.0:
 		return
 	var wanted := 0.0

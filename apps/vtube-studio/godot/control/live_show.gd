@@ -29,6 +29,8 @@ var are_hands_watched := false
 ## The same for the voice: the microphone does not open for nothing.
 var is_voice_watched := false
 var microphone := Microphone.new()
+## Changes the voice for the sound nodes, see `use_voice`.
+var voice := VoiceLink.new()
 ## The sound nodes. They work only while the sound goes somewhere.
 var sound := AudioGraphRunner.new()
 ## Why the sound nodes do not work, for the user.
@@ -50,6 +52,7 @@ func _init(session: Session) -> void:
 	scripts = ScriptHost.new(commands, session.live.stage, tracking)
 	hotkeys.state_changed.connect(_on_hotkeys_state)
 	sound.microphone = microphone
+	sound.changer = voice
 	sound.block_captured.connect(session.send_sound)
 	commands.sound_out = sound.play_sound
 	add_child(sound)
@@ -64,6 +67,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	microphone.stop()
 	hotkeys.stop()
+	voice.stop()
 
 
 ## See `HotkeysLink`.
@@ -72,6 +76,11 @@ func use_hotkeys(port: int, request: String) -> void:
 	hotkeys.key_changed.connect(_on_global_key)
 	hotkeys.state_changed.connect(_on_hotkeys_state)
 	hotkeys.set_keys(events.global_keys())
+
+
+## See `VoiceLink`. Call it before the editor is ready.
+func use_voice(port: int, request: String) -> void:
+	voice.connect_to(port, request)
 
 
 ## Shows the edited project, null when errors hold the picture. Returns an error text.
@@ -98,6 +107,7 @@ func apply_events(project: Project) -> void:
 func clear() -> void:
 	sound.set_running(false, false)
 	sound.clear()
+	voice.use_nothing()
 	_sounding = null
 	_linked = {}
 	_set_sound_error("")
@@ -159,7 +169,21 @@ func run_sound() -> void:
 		_sounding = project
 		_linked = linked
 		_set_sound_error(sound.apply(project if linked.is_empty() else project.changed(linked)))
+		_ask_for_voice(project)
 	sound.set_running(is_sent, is_monitored)
+
+
+func _ask_for_voice(project: Project) -> void:
+	var node := project.find_type(AudioGraphRunner.CHANGER)
+	if node == null or node.muted:
+		voice.use_nothing()
+		return
+	var path := ""
+	if node.inputs.has("sample"):
+		var source: Project.GraphNodeData = project.nodes.get(node.inputs["sample"][0])
+		if source != null and source.type == AudioGraphRunner.FILE:
+			path = ProjectSettings.globalize_path(str(source.params["file"]))
+	voice.use(node.params["model"], path)
 
 
 func _set_sound_error(text: String) -> void:
@@ -215,6 +239,7 @@ func _show(project: Project) -> String:
 
 func _process(_delta: float) -> void:
 	hotkeys.poll()
+	voice.poll()
 	scripts.files.poll(_now())
 	if _now() - _ticked_at >= IDLE_S:
 		tick()

@@ -122,6 +122,37 @@ func test_files_and_paths() -> void:
 	end()
 
 
+func test_samples_of_a_voice() -> void:
+	begin()
+	var voice := Files.tone(help.outside.path_join("me.wav"))
+	Files.tone(help.at("assets/bell.wav"))
+	var load_with := func(links: Array) -> ProjectExport:
+		model.load_text(JSON.stringify({
+			"format_version": 7, "nodes": [
+				{"id": "voice", "type": "AudioFile", "params": {"file": voice}},
+				{"id": "bell", "type": "AudioFile", "params": {"file": "assets/bell.wav"}},
+				{"id": "changer", "type": "AudioVoice"},
+			], "links": links, "scenes": [], "events": [],
+		}), help.base.path_join("p/a.vtube"))
+		return ProjectExport.new(model)
+	var to_sample := {"from": ["voice", "audio"], "to": ["changer", "sample"]}
+	var played := {"from": ["bell", "audio"], "to": ["changer", "audio"]}
+	var plan: ProjectExport = load_with.call([to_sample, played])
+	check_eq(plan.samples, PackedStringArray(["assets/me.wav"]), "only the voice")
+	check("assets/me.wav" in paths(plan), "it is in the archive")
+	var dialog := ExportDialog.new(plan)
+	var texts := func(window: ExportDialog) -> String:
+		return "\n".join(window.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+	check("Recording of a voice\nassets/me.wav\nWhoever gets the project" in texts.call(dialog), texts.call(dialog))
+	dialog.free()
+	plan = load_with.call([played])
+	check_eq(plan.samples, PackedStringArray(), "a file that is only played")
+	dialog = ExportDialog.new(plan)
+	check(not "Recording" in texts.call(dialog), "no note")
+	dialog.free()
+	end()
+
+
 func test_missing_files() -> void:
 	begin()
 	var bad := help.text(help.outside.path_join("bad.gltf"), JSON.stringify({"images": [{"uri": "../x.png"}]}))

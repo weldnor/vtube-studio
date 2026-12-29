@@ -4,7 +4,7 @@ extends SceneTree
 
 const SUITES: Array[String] = [
 	"protocol", "project", "model", "bridge", "control", "tracking", "voice",
-	"audio_effects", "audio_graph", "voice_dsp",
+	"audio_effects", "audio_graph", "voice_changer", "voice_dsp",
 	"project_files", "project_export"
 ]
 const RENDER_SUITES: Array[String] = [

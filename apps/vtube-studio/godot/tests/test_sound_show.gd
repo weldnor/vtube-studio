@@ -2,6 +2,7 @@ extends "res://tests/test_audio_graph.gd"
 ## The sound from the project to the output process, with everything in between.
 
 const Peer := preload("res://tests/test_session.gd").Peer
+const Files := preload("res://tests/test_project_files.gd")
 
 
 var output := Peer.new()
@@ -89,6 +90,50 @@ func test_microphone_is_closed_until_the_sound_goes_somewhere() -> void:
 	await wait(0.3)
 	check_eq(output.sound_blocks, sent, "no more packets")
 	close()
+
+
+func test_voice_changer_gets_its_sample() -> void:
+	var request := OS.get_cache_dir().path_join("vtube-voice-show-%d" % OS.get_process_id())
+	var me := Files.tone(OS.get_cache_dir().path_join("vtube-voice-show/me.wav"))
+	var other := Files.tone(OS.get_cache_dir().path_join("vtube-voice-show/other.wav"))
+	var process := Peer.new()
+	await open()
+	show_.use_voice(process.server.get_local_port(), request)
+	check(not FileAccess.file_exists(request), "no node, no process")
+	var file := model.add_node("AudioFile", Vector2.ZERO)
+	model.set_param(file, "file", me)
+	var changer := model.add_node("AudioVoice", Vector2.ZERO)
+	model.connect_ports("mic", "audio", changer, "audio")
+	model.connect_ports(changer, "audio", "pitch", "audio")
+	var told := func(sample: String) -> bool:
+		show_.apply(model.working)
+		return await until(
+			func() -> bool:
+				process.poll()
+				return not process.controls.is_empty() and process.controls[-1].get("sample") == sample
+		)
+	show_.apply(model.working)
+	check(await until(func() -> bool: return FileAccess.file_exists(request)), "the process is needed")
+	check(await until(func() -> bool: process.poll(); return process.stream != null), "connected")
+	process.send({"type": "hello", "role": "voice"})
+	check(await told.call(""), "no sample")
+	check_eq(process.controls[-1]["model"], "auto", "the model")
+	model.connect_ports(file, "audio", changer, "sample")
+	check(await told.call(me), "the linked file")
+	model.set_param(file, "file", other)
+	check(await told.call(other), "another voice")
+	check_eq(process.sound_blocks, 0, "no output, no sound")
+	model.set_muted([changer], true)
+	show_.apply(model.working)
+	check(await until(func() -> bool: return not FileAccess.file_exists(request)), "a muted node needs nothing")
+	model.set_muted([changer], false)
+	show_.apply(model.working)
+	check(await until(func() -> bool: return FileAccess.file_exists(request)), "again")
+	show_.clear()
+	check(not FileAccess.file_exists(request), "the project is closed")
+	close()
+	for path: String in [me, other, me.get_base_dir()]:
+		DirAccess.remove_absolute(path)
 
 
 func test_monitor_sends_nothing() -> void:

@@ -200,6 +200,12 @@ func _fill_review() -> void:
 		notes.add_child(_text(_some(lines), 13, 400, color))
 		notes.add_child(_text("These files will not be found on another one.", 13, 400, color))
 		_review.add_child(yellow)
+	if not plan.samples.is_empty():
+		_add_note(
+			_review,
+			"Recording%s of a voice" % ("" if plan.samples.size() == 1 else "s"),
+			"%s\nWhoever gets the project gets the recording and can speak with this voice." % _some(plan.samples)
+		)
 	if plan.has_models:
 		var rights := "Their licenses may not allow it."
 		if not plan.rights.is_empty():

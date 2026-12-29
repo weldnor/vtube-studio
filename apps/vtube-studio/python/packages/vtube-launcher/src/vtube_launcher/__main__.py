@@ -173,12 +173,16 @@ def main() -> int:
         output += ["--browser-port", str(args.browser_port)]
     if args.dry_run_output:
         output.append("--dry-run")
-    hotkeys_port = free_port()
-    hotkeys_request = Path(tempfile.gettempdir()) / f"vtube-hotkeys-{os.getpid()}"
+    hotkeys_port, voice_port = free_port(), free_port()
+    hotkeys_request, voice_request = (
+        Path(tempfile.gettempdir()) / f"vtube-{name}-{os.getpid()}" for name in ("hotkeys", "voice")
+    )
     hotkeys_request.unlink(missing_ok=True)
+    voice_request.unlink(missing_ok=True)
     hotkeys = Child(
         "hotkeys", [*bundle.python_command("vtube_hotkeys"), "--port", str(hotkeys_port)]
     )
+    voice = Child("voice", [*bundle.python_command("vtube_voice"), "--port", str(voice_port)])
     children = [
         Child("tracker", tracker),
         Child("output", output),
@@ -196,6 +200,8 @@ def main() -> int:
                 f"--settings={settings_file}",
                 f"--hotkeys-port={hotkeys_port}",
                 f"--hotkeys-request={hotkeys_request}",
+                f"--voice-port={voice_port}",
+                f"--voice-request={voice_request}",
             ],
             restart_arguments=["--restart"],
         ),
@@ -208,10 +214,12 @@ def main() -> int:
     try:
         for child in children:
             child.start()
-        return watch(children, stop, [OnDemand(hotkeys, hotkeys_request)])
+        on_demand = [OnDemand(hotkeys, hotkeys_request), OnDemand(voice, voice_request)]
+        return watch(children, stop, on_demand)
     finally:
-        stop_all([*children, hotkeys])
+        stop_all([*children, hotkeys, voice])
         hotkeys_request.unlink(missing_ok=True)
+        voice_request.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

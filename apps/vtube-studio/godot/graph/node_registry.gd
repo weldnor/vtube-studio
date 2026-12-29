@@ -10,6 +10,8 @@ extends RefCounted
 ## the tracker must compute, `camera_only` marks an input that takes only the camera frame,
 ## `title` is the name for the user, `keywords` are other words that find the node, `category` groups
 ## nodes in the menu of the editor, `has_view` marks nodes that show a picture on the canvas.
+## Sound flows, but the outputs in `constants` are known as a whole. An input with `constant` takes only
+## them; the other inputs take both.
 ## A color parameter with `pick` gets the eyedropper of the editor.
 ## Numbers of sound nodes can follow channels, see `NodeLinks`.
 
@@ -326,6 +328,7 @@ const TYPES: Dictionary = {
 		"category": "Sound",
 		"inputs": {},
 		"outputs": {"audio": "audio"},
+		"constants": ["audio"],
 		"params":
 		{
 			"file": {"kind": "sound", "default": ""},
@@ -585,6 +588,31 @@ const TYPES: Dictionary = {
 			"mix": {"kind": "float", "default": 1.0, "min": 0.0, "max": 1.0},
 		},
 	},
+	# Another process changes the voice to the one of the recording at "sample", see `VoiceLink`.
+	"AudioVoice":
+	{
+		"title": "Voice changer",
+		"keywords": "voice replacement clone conversion ai neural speaker",
+		"category": "Sound",
+		"inputs":
+		{
+			"audio": {"type": "audio"},
+			"sample": {"type": "audio", "optional": true, "constant": true},
+		},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"model":
+			{
+				"kind": "choice",
+				"default": "auto",
+				"options": {
+					"auto": "Automatic", "openvoice": "OpenVoice V2 (GPU)", "meanvc2": "MeanVC2 (processor)",
+				},
+			},
+		},
+		"max_count": 1,
+	},
 	"AudioOutput":
 	{
 		"title": "Voice output",
@@ -655,6 +683,17 @@ static func pass_port(type: String) -> String:
 	return ""
 
 
+## Whether the input takes only a sound that is known as a whole, and the output gives a stream.
+static func is_stream_into_constant(
+	source_type: String, output: String, target_type: String, input: String
+) -> bool:
+	return is_constant_input(target_type, input) and output not in TYPES[source_type].get("constants", [])
+
+
+static func is_constant_input(type: String, input: String) -> bool:
+	return TYPES.has(type) and TYPES[type]["inputs"].get(input, {}).get("constant", false)
+
+
 ## Checks the types of a link between known node types. Returns error texts.
 static func check_link(
 	source_type: String, output: String, target_type: String, input: String
@@ -675,4 +714,6 @@ static func check_link(
 		)
 	elif spec.get("camera_only", false) and source_type != "CameraSource":
 		problems.append("analysis nodes must be connected directly to CameraSource")
+	elif is_stream_into_constant(source_type, output, target_type, input):
+		problems.append("input '%s' takes only a %s" % [input, title("AudioFile")])
 	return problems

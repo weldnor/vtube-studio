@@ -104,7 +104,10 @@ func _init(session: Session) -> void:
 
 func _ready() -> void:
 	sounds.update = live_show.run_sound
-	sounds.start(live_show.sound)
+	sounds.is_sending = _session.is_sending_sound
+	sounds.advised_delay = _session.advised_video_delay
+	sounds.video_delay_requested.connect(outputs.video_delay_chosen.emit)
+	sounds.start(live_show.sound, live_show.voice)
 	sounds.files_added.connect(func(items: Array[ProjectFiles.Item]) -> void: _dropped = items)
 	sounds.recorded.connect(func(path: String) -> void: captures.show_captured(path, ""))
 	model.opened.connect(live_show.clear)  # also when it is the same file again

@@ -57,6 +57,10 @@ var insert_link: Dictionary = {}
 var _is_moving := false  # GraphEdit drags nodes
 ## Why the last link was refused, next to the place where it was dropped.
 var refusal := PanelContainer.new()
+## What a constant input says to a stream.
+const NEEDS_FILE := "“%s” needs a “Sound file”: a whole recording, not a sound that goes on."
+
+var _constant_links := ConstantLinks.new(constant_lines, connection_lines_thickness)
 var _refusal_text := AppTheme.label("", 14)
 var _refusal_timer := Timer.new()
 var _no_insert := false  # Alt is held, as in Blender
@@ -102,6 +106,9 @@ func _init() -> void:
 	connection_to_empty.connect(_on_dropped_link.bind(true))
 	connection_from_empty.connect(_on_dropped_link.bind(false))
 	_create_refusal()
+	add_child(_constant_links)
+	# Right above the layer with the links, so the nodes cover both.
+	move_child(_constant_links, get_node("_connection_layer").get_index(true) + 1)
 
 
 func edit(new_model: ProjectModel) -> void:
@@ -284,6 +291,22 @@ func link_under_dragged() -> Dictionary:
 			best = item["link"]
 			best_distance = distance
 	return best
+
+
+## The lines of the links into constant inputs, see `ConstantLinks`.
+func constant_lines() -> Array:
+	var result: Array = []
+	if model == null:
+		return result
+	for id: String in views:
+		var type := model.node_type(id)
+		if NodeRegistry.TYPES.has(type) and NodeRegistry.TYPES[type]["inputs"].keys().any(
+			func(input: String) -> bool: return NodeRegistry.is_constant_input(type, input)
+		):
+			for item: Dictionary in _link_lines():
+				if item["link"]["to"][0] == id and NodeRegistry.is_constant_input(type, item["link"]["to"][1]):
+					result.append(item["line"])
+	return result
 
 
 ## Links of the canvas with their lines in points of this control: {"link", "line"}.
@@ -527,6 +550,10 @@ func follow_drag() -> void:
 func _on_connection_request(from: StringName, output: int, to: StringName, input: int) -> void:
 	var source: NodeView = get_node(NodePath(from))
 	var target: NodeView = get_node(NodePath(to))
+	var text := _refusal(source.id, source.outputs[output], target.id, target.inputs[input])
+	if text != "":
+		_show_refusal(text, _cursor)
+		return
 	model.connect_ports(source.id, source.outputs[output], target.id, target.inputs[input])
 
 
@@ -574,7 +601,7 @@ func _refusal(from: String, output: String, to: String, input: String) -> String
 	var given: String = NodeRegistry.TYPES[source]["outputs"][output]
 	var wanted: String = NodeRegistry.TYPES[target]["inputs"][input]["type"]
 	if given == wanted:
-		return ""
+		return NEEDS_FILE % input if NodeRegistry.is_constant_input(target, input) else ""
 	return "%s cannot go into %s." % [PORT_WORDS[given][0], PORT_WORDS[wanted][1]]
 
 

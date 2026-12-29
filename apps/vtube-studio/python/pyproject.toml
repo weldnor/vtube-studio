@@ -8,6 +8,7 @@ dependencies = [
     "vtube-tracker",
     "vtube-output",
     "vtube-hotkeys",
+    "vtube-voice",
     "vtube-launcher",
     "vtube-mcp",
 ]
@@ -24,6 +25,7 @@ vtube-protocol = { workspace = true }
 vtube-tracker = { workspace = true }
 vtube-output = { workspace = true }
 vtube-hotkeys = { workspace = true }
+vtube-voice = { workspace = true }
 vtube-launcher = { workspace = true }
 vtube-mcp = { workspace = true }
 
@@ -39,9 +41,9 @@ testpaths = ["packages"]
 
 [tool.mypy]
 strict = true
-files = ["packages/vtube-protocol/src", "packages/vtube-tracker/src", "packages/vtube-output/src", "packages/vtube-hotkeys/src", "packages/vtube-launcher/src", "packages/vtube-mcp/src"]
-mypy_path = ["packages/vtube-protocol/src", "packages/vtube-tracker/src", "packages/vtube-output/src", "packages/vtube-hotkeys/src", "packages/vtube-launcher/src", "packages/vtube-mcp/src"]
+files = ["packages/vtube-protocol/src", "packages/vtube-tracker/src", "packages/vtube-output/src", "packages/vtube-hotkeys/src", "packages/vtube-voice/src", "packages/vtube-launcher/src", "packages/vtube-mcp/src"]
+mypy_path = ["packages/vtube-protocol/src", "packages/vtube-tracker/src", "packages/vtube-output/src", "packages/vtube-hotkeys/src", "packages/vtube-voice/src", "packages/vtube-launcher/src", "packages/vtube-mcp/src"]
 
 [[tool.mypy.overrides]]
-module = ["mediapipe.*", "cv2.*", "pyvirtualcam.*", "pynput.*", "sounddevice.*"]
+module = ["mediapipe.*", "cv2.*", "pyvirtualcam.*", "pynput.*", "sounddevice.*", "onnxruntime.*"]
 ignore_missing_imports = true

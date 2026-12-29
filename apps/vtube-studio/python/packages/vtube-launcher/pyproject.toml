@@ -3,7 +3,7 @@ name = "vtube-launcher"
 version = "0.1.0"
 description = "Starts the tracker, Godot and the output with one command"
 requires-python = ">=3.12,<3.13"
-dependencies = ["vtube-tracker", "vtube-output", "vtube-hotkeys"]
+dependencies = ["vtube-tracker", "vtube-output", "vtube-hotkeys", "vtube-voice"]
 
 [project.scripts]
 vtube = "vtube_launcher.__main__:main"
@@ -18,4 +18,5 @@ packages = ["src/vtube_launcher"]
 [tool.uv.sources]
 vtube-tracker = { workspace = true }
 vtube-hotkeys = { workspace = true }
+vtube-voice = { workspace = true }
 vtube-output = { workspace = true }

@@ -11,6 +11,7 @@ members = [
     "vtube-protocol",
     "vtube-studio",
     "vtube-tracker",
+    "vtube-voice",
 ]
 overrides = [{ name = "evdev", marker = "sys_platform == 'never'" }]
 
@@ -1124,6 +1125,7 @@ dependencies = [
     { name = "vtube-hotkeys" },
     { name = "vtube-output" },
     { name = "vtube-tracker" },
+    { name = "vtube-voice" },
 ]
 
 [package.metadata]
@@ -1131,6 +1133,7 @@ requires-dist = [
     { name = "vtube-hotkeys", editable = "packages/vtube-hotkeys" },
     { name = "vtube-output", editable = "packages/vtube-output" },
     { name = "vtube-tracker", editable = "packages/vtube-tracker" },
+    { name = "vtube-voice", editable = "packages/vtube-voice" },
 ]
 
 [[package]]
@@ -1183,6 +1186,7 @@ dependencies = [
     { name = "vtube-output" },
     { name = "vtube-protocol" },
     { name = "vtube-tracker" },
+    { name = "vtube-voice" },
 ]
 
 [package.dev-dependencies]
@@ -1200,6 +1204,7 @@ requires-dist = [
     { name = "vtube-output", editable = "packages/vtube-output" },
     { name = "vtube-protocol", editable = "packages/vtube-protocol" },
     { name = "vtube-tracker", editable = "packages/vtube-tracker" },
+    { name = "vtube-voice", editable = "packages/vtube-voice" },
 ]
 
 [package.metadata.requires-dev]
@@ -1227,5 +1232,22 @@ requires-dist = [
     { name = "mediapipe", specifier = ">=0.10.18" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "opencv-contrib-python", specifier = ">=4.10" },
+    { name = "vtube-protocol", editable = "packages/vtube-protocol" },
+]
+
+[[package]]
+name = "vtube-voice"
+version = "0.1.0"
+source = { editable = "packages/vtube-voice" }
+dependencies = [
+    { name = "av" },
+    { name = "numpy" },
+    { name = "vtube-protocol" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "av", specifier = ">=19" },
+    { name = "numpy", specifier = ">=1.26" },
     { name = "vtube-protocol", editable = "packages/vtube-protocol" },
 ]

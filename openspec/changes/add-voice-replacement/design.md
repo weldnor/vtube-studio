@@ -70,7 +70,7 @@ unchanged and the node says what to link.
 The length counts only speech, without the pauses. Less than 5 seconds is refused, less than 10 works with a note that
 a longer recording is closer to the voice, and only the first 30 seconds are used. 10-30 seconds is what the docs
 advise. Others do about the same: the code of OpenVoice refuses 5 seconds of speech and less, GPT-SoVITS takes 3-10
-seconds, XTTS uses 10 by default and F5-TTS cuts at 12. MeanVC2 names no length, so task 2.9 checks these numbers.
+seconds, XTTS uses 10 by default and F5-TTS cuts at 12. MeanVC2 names no length; the numbers of task 2.9 are below.
 
 Each model has its own numbers for a voice. They are made once for a file and a model, and kept in the data folder by
 the checksum of the file. The recording is a file of the project like a picture, so the export takes it along. The
@@ -84,8 +84,9 @@ checked).
 ### 4. ONNX Runtime
 
 The same runtime runs both models. On Windows it is `onnxruntime-directml`, 25 MB, which has the processor inside too.
-On Linux and macOS the usual package (28 and 23 MB) runs MeanVC2 on the processor. OpenVoice V2 there needs CUDA (251 MB
-and the CUDA libraries) or CoreML; both have to be measured before they are offered.
+On Linux the usual package (17 MB) runs MeanVC2 on the processor. OpenVoice V2 there needs CUDA (251 MB and the CUDA
+libraries), which is not measured in the node, so it is not offered. Nothing is measured on macOS, neither MeanVC2 on the
+processor nor OpenVoice V2 with CoreML: the node says that it is not available on this system yet.
 
 Rejected: PyTorch (4.2 GB, and five times slower than DirectML on the networks of RVC).
 
@@ -110,8 +111,7 @@ Rejected: delaying the picture without asking (the user sees themselves late in 
 - A project that is sent to others carries the recording of a voice. Mitigation: the export says so.
 - OpenVoice V2 takes the GPU from the renderer. Mitigation: 18 ms of every 81 ms here; measure the FPS with the final node.
 - OpenVoice V2 needs a profile of the voice of the user too. While it learns, the output is silent, so that the real
-  voice is not heard in a call by accident. The measurements took it from the whole phrase; the node
-  has to learn it from the first seconds, and this is not measured yet.
+  voice is not heard in a call by accident. Two seconds of speech are enough, see "Measured in section 2".
 - The ONNX files are made by a third party. Mitigation: a pinned revision and checksums.
 
 ## Measured in task 1.1
@@ -135,6 +135,44 @@ is the cosine of WavLM speaker embeddings. Nobody has judged by ear how natural 
 - English has only four conversions, so its numbers are rough.
 - An earlier comparison on the networks of RVC v2 (1.28 s of context): DirectML fp16 17 ms, CUDA fp16 49 ms, PyTorch fp16
   80 ms. The application kept 30 FPS at 1280x720 with each of them.
+
+## Measured in section 2
+
+The same computer and phrases, through the code of `vtube-voice` as a stream of 48 kHz.
+
+| Variant | Russian WER / CER | English WER / CER | Like the target (Russian) |
+|---|---|---|---|
+| OpenVoice V2, the voice learnt from the whole phrase | 15% / 3.4% | 18% / 6.7% | 0.84 |
+| **OpenVoice V2, learnt after 2 s of speech** | 15% / 4.4% | 23% / 9.5% | 0.85 |
+| OpenVoice V2, learnt after 3 s of speech | 19% / 5.7% | 28% / 11.2% | 0.84 |
+| **MeanVC2 int8** | 32% / 11.1% | 10% / 4.9% | 0.89 |
+
+- Russian is as clear as in task 1.1 with both models. English with OpenVoice V2 is worse than there (23% against 14%), but
+  these are four conversions. Waiting for 3 s of speech does not help, so the voice is heard after 2 s, and it is learnt
+  again after 5 and 10 s. In real speech 2 s came 2.3-3.4 s after the first word.
+- Latency of the conversion alone, at most: OpenVoice V2 296 ms, MeanVC2 371 ms. In Godot, with the socket and the stock of
+  the player: about 380 ms and 430-470 ms. The node shows this number.
+- FPS of the virtual camera at 1280x720 with the New Year template: 29.9 without the node, 29.8 with OpenVoice V2 and 29.8
+  with MeanVC2. The picture takes 38, 40 and 39 ms.
+- "Automatic" takes OpenVoice V2 here: 22-27% of the real time.
+
+Likeness by the length of the sample: 10 English speakers of LibriSpeech, two Russian phrases to each. The cosine is with
+speech of the speaker that is not in the sample; two different speakers have 0.65.
+
+| Speech in the sample | OpenVoice V2 | MeanVC2 |
+|---|---|---|
+| 5 s | 0.73 | 0.79 |
+| 10 s | 0.74 | 0.79 |
+| 30 s | 0.75 | 0.79 |
+
+So 5 seconds are enough as the lower limit. A longer clean recording gives very little with OpenVoice V2 and nothing with
+MeanVC2.
+
+MeanVC2 on Linux x86_64 (a container on the same computer): a step takes 14 ms, p95 26 ms, 11% of the real time, the same
+as on Windows, and the words are as clear. It is offered there.
+
+The single-file build: `vtube-voice`, frozen alone with PyInstaller, loads the downloaded runtime and converts with both
+models.
 
 ## Open questions
 

@@ -67,7 +67,7 @@ webcam → vtube-tracker (Python) → Godot (blur + 3D) → vtube-output (Python
 ```
 apps/
   vtube-studio/   the application
-    python/       uv workspace: vtube-protocol, vtube-tracker, vtube-output, vtube-hotkeys, vtube-launcher, vtube-mcp
+    python/       uv workspace: vtube-protocol, vtube-tracker, vtube-output, vtube-hotkeys, vtube-voice, vtube-launcher, vtube-mcp
     godot/        Godot 4 project
     projects/     example projects (.vtube)
     scripts/      helper scripts and CI checks

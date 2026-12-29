@@ -587,6 +587,35 @@ func camera_delay() -> float:
 	return opened[-1]["delay_ms"] if not opened.is_empty() else -1.0
 
 
+func test_advice_about_the_video_delay() -> void:
+	await start_with_sound()
+	for id: String in [MICROPHONE, CAMERA]:
+		session.start_output(id)
+		output.send({"type": "ack", "of": "open", "output": id, "device": "Fake"})
+		await until(func() -> bool: return session.output(id).state == Session.OutputState.ON)
+	var report := func(video: float, audio: float) -> void:
+		output.send({"type": "stats", "output": CAMERA, "total": {"mean": video, "p95": video}})
+		output.send({"type": "stats", "output": MICROPHONE, "kind": "audio", "audio_ms": {"mean": audio, "p95": audio}})
+		await until(func() -> bool: return session._video_ms == video and session._audio_ms == audio)
+	await report.call(120.0, 60.0)
+	check_eq(session.advised_video_delay(), 0.0, "the voice is not late")
+	check_eq(session.current_audio_delay(), 60.0, "it waits")
+	await report.call(120.0, 250.0)
+	check_eq(session.advised_video_delay(), 130.0, "advice")
+	check_eq(session.current_audio_delay(), 0.0, "the voice does not wait")
+	check_eq(session.video_delay, 0.0, "only the user changes it")
+	session.set_video_delay(130.0)
+	check_eq(session.advised_video_delay(), 0.0, "the reports are old")
+	await report.call(121.0, 250.0)
+	await report.call(250.0, 251.0)
+	check_eq(session.advised_video_delay(), 0.0, "good")
+	await report.call(252.0, 300.0)
+	check_eq(session.advised_video_delay(), 180.0, "the voice became later")
+	session.stop_output(CAMERA)
+	check_eq(session.advised_video_delay(), 0.0, "nobody sees the lips")
+	stop()
+
+
 func test_virtual_microphone_needs_a_voice_output() -> void:
 	await start()
 	session.start_output(MICROPHONE)

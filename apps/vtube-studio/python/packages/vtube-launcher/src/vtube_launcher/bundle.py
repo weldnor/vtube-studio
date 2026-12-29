@@ -15,7 +15,7 @@ from pathlib import Path
 
 RUN_MODULE = "--run-module"
 # Modules that the single-file build can run instead of `python -m <module>`.
-MODULES = ("vtube_tracker", "vtube_output", "vtube_hotkeys", "vtube_mcp")
+MODULES = ("vtube_tracker", "vtube_output", "vtube_hotkeys", "vtube_voice", "vtube_mcp")
 
 
 def frozen() -> bool:

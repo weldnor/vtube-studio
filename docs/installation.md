@@ -96,6 +96,7 @@ uv run vtube
 
 The first start takes longer: uv downloads Python and the libraries, Godot imports the project, and the models for the face, the hands and
 the person mask (up to 34 MB) are downloaded when they are first needed. After that, the network is not needed.
+The [voice changer](voice.md#another-voice) downloads its model separately, after you agree.
 
 ## 5. Check that it works
 

@@ -7,6 +7,7 @@ extends Control
 ## --restart tells that the previous run crashed, --tracker-port=, --output-port=,
 ## --mcp-port= lets the MCP server edit the open project, without it no port is opened,
 ## --hotkeys-port= and --hotkeys-request= lead to the global keys, see `HotkeysLink`,
+## --voice-port= and --voice-request= lead to the voice changer, see `VoiceLink`,
 ## --settings=<file> is the settings file of the application, shared with the launcher,
 ## --app-version= is the version with the commit, see `app_version`.
 
@@ -54,6 +55,8 @@ func _start() -> void:
 	setup(int(options.get("tracker-port", 7710)), int(options.get("output-port", 7711)))
 	if options.has("hotkeys-port") and options.has("hotkeys-request"):
 		editor.live_show.use_hotkeys(int(options["hotkeys-port"]), options["hotkeys-request"])
+	if options.has("voice-port") and options.has("voice-request"):
+		editor.live_show.use_voice(int(options["voice-port"]), options["voice-request"])
 	running["mcp"] = options.has("mcp-port")
 	if options.has("mcp-port"):
 		running["mcp_port"] = int(options["mcp-port"])

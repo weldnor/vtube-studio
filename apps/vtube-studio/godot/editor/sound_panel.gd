@@ -3,7 +3,8 @@ extends VBoxContainer
 ## The buttons of a "Sound file", "Sound preview" or "Sound recording" node. Keeps no state of its own:
 ## `SoundNodes` hears the buttons and shows what goes on.
 
-enum Action { PLAY, LISTEN, RECORD, PLAY_TAKE, USE_TAKE, SHOW_TAKE }
+## The last four are of a `VoicePanel`.
+enum Action { PLAY, LISTEN, RECORD, PLAY_TAKE, USE_TAKE, SHOW_TAKE, TRY, DOWNLOAD, RETRY, SET_DELAY }
 
 signal action_requested(action: Action)
 
