@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+
+# Godot
+apps/*/godot/.godot/
+apps/*/godot/export/
+*.import
+
+# OS
+.DS_Store
+Thumbs.db
+
+# The Godot editor on Windows loads a copy of the extension
+~*.dll
+
+# Unfinished writes of the application
+*.tmp
+
+# Claude Code, settings of one computer
+.claude/settings.local.json

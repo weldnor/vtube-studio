@@ -1,0 +1,12 @@
+{
+  "format_version": 5,
+  "name": "Camera only",
+  "output": {"width": 1280, "height": 720, "fps": 30},
+  "nodes": [
+    {"id": "camera", "type": "CameraSource", "position": [0, 0]},
+    {"id": "output", "type": "Output", "position": [460, 0]}
+  ],
+  "links": [
+    {"from": ["camera", "video"], "to": ["output", "video"]}
+  ]
+}

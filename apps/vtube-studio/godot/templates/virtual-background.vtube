@@ -1,0 +1,19 @@
+{
+  "format_version": 5,
+  "name": "Virtual background",
+  "output": {"width": 1280, "height": 720, "fps": 30},
+  "nodes": [
+    {"id": "camera", "type": "CameraSource", "position": [0, 0]},
+    {"id": "image", "type": "ImageSource", "params": {"image": "builtin:backgrounds/evening_room.jpg"}, "position": [230, -170]},
+    {"id": "mask", "type": "PersonMask", "params": {"quality": "accurate"}, "position": [230, 200]},
+    {"id": "blend", "type": "Blend", "position": [460, 0]},
+    {"id": "output", "type": "Output", "position": [700, 0]}
+  ],
+  "links": [
+    {"from": ["camera", "video"], "to": ["mask", "video"]},
+    {"from": ["image", "video"], "to": ["blend", "video"]},
+    {"from": ["camera", "video"], "to": ["blend", "overlay"]},
+    {"from": ["mask", "mask"], "to": ["blend", "mask"]},
+    {"from": ["blend", "video"], "to": ["output", "video"]}
+  ]
+}

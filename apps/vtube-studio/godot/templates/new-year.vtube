@@ -1,0 +1,32 @@
+{
+  "format_version": 5,
+  "name": "New Year",
+  "output": {"width": 1280, "height": 720, "fps": 30},
+  "scenes": [
+    {"id": "main", "name": "New Year", "camera": "camera", "background": "video", "ambient": 0.5, "objects": [
+      {"id": "camera", "type": "camera", "name": "Camera", "position": [0, 0, 61.1944], "fov": 63},
+      {"id": "you", "type": "webcam", "name": "You", "height": 75},
+      {"id": "head", "type": "head", "name": "Head", "parent": "you"},
+      {"id": "hat", "type": "model", "name": "Hat", "parent": "head", "model": "builtin:hats/santa_hat.glb"},
+      {"id": "beard", "type": "model", "name": "Beard", "parent": "head", "model": "builtin:hats/santa_beard.glb"},
+      {"id": "tree", "type": "model", "name": "Tree", "position": [90, -125, -139], "scale": 1.2, "model": "builtin:models/christmas_tree.glb"},
+      {"id": "lamp", "type": "light", "name": "Lamp", "position": [40, 80, 60], "rotation": [-40, 30, 0], "kind": "directional"},
+      {"id": "snow", "type": "particles", "name": "Snow", "position": [0, 0, -45]}
+    ]}
+  ],
+  "nodes": [
+    {"id": "camera", "type": "CameraSource", "position": [0, 0]},
+    {"id": "mask", "type": "PersonMask", "position": [230, 200]},
+    {"id": "blur", "type": "BackgroundBlur", "position": [460, 0]},
+    {"id": "scene", "type": "SceneRender", "params": {"scene": "main"}, "position": [700, 0]},
+    {"id": "output", "type": "Output", "position": [1180, 0]}
+  ],
+  "links": [
+    {"from": ["camera", "video"], "to": ["mask", "video"]},
+    {"from": ["camera", "video"], "to": ["blur", "video"]},
+    {"from": ["mask", "mask"], "to": ["blur", "mask"]},
+    {"from": ["blur", "video"], "to": ["scene", "video"]},
+    {"from": ["mask", "mask"], "to": ["scene", "mask"]},
+    {"from": ["scene", "video"], "to": ["output", "video"]}
+  ]
+}

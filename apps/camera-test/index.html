@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera test</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: #15171a; color: #e6e8eb; font: 14px/1.4 system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; background: #1f2226; }
+  select, button { font: inherit; padding: 4px 8px; max-width: 100%; }
+  #status { margin-left: auto; font-variant-numeric: tabular-nums; }
+  #status.error { color: #ff8f85; }
+  video { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+  video.mirrored { transform: scaleX(-1); }
+</style>
+</head>
+<body>
+<header>
+  <label>Camera <select id="camera"></select></label>
+  <button id="reconnect">Reconnect</button>
+  <label><input type="checkbox" id="mirror" checked> Mirror</label>
+  <span id="status" role="status"></span>
+</header>
+<video id="video" class="mirrored" autoplay playsinline muted></video>
+<script>
+const STORAGE_KEY = "camera-test.device";
+const $ = (id) => document.getElementById(id);
+const camera = $("camera"), video = $("video"), mirror = $("mirror"), status = $("status");
+let stream = null;
+let request = 0;
+let frames = 0;
+
+const ERRORS = {
+  NotAllowedError: "Camera access is blocked. Allow it in the browser's site settings and reload the page.",
+  NotFoundError: "No camera found.",
+  NotReadableError: "The camera is busy or has no signal. Check that its output is on, then click Reconnect.",
+  OverconstrainedError: "This camera is no longer available.",
+};
+
+function setStatus(text, isError = false) {
+  status.textContent = text;
+  status.classList.toggle("error", isError);
+}
+
+function showError(error) {
+  setStatus(ERRORS[error.name] ?? `${error.name}: ${error.message}`, true);
+}
+
+function stop() {
+  stream?.getTracks().forEach((track) => track.stop());
+  stream = null;
+  video.srcObject = null;
+}
+
+async function listCameras() {
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  return devices.filter((device) => device.kind === "videoinput");
+}
+
+function fillList(cameras) {
+  const selected = camera.value || localStorage.getItem(STORAGE_KEY);
+  camera.replaceChildren(...cameras.map((c, i) => new Option(c.label || `Camera ${i + 1}`, c.deviceId)));
+  const choice = cameras.find((c) => c.deviceId === selected)
+    ?? cameras.find((c) => /virtual|obs|v4l2|vtube/i.test(c.label))
+    ?? cameras[0];
+  if (choice) camera.value = choice.deviceId;
+}
+
+async function start() {
+  const current = ++request;
+  stop();
+  if (!camera.value) return setStatus(ERRORS.NotFoundError, true);
+  setStatus("Opening camera...");
+  try {
+    // No size or FPS constraints: show what the camera itself offers.
+    const opened = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: camera.value } } });
+    if (current !== request) return opened.getTracks().forEach((track) => track.stop());
+    stream = opened;
+    stream.getVideoTracks()[0].addEventListener("ended", () => {
+      if (current === request) setStatus("The camera stopped. Click Reconnect to open it again.", true);
+    });
+    video.srcObject = stream;
+  } catch (error) {
+    if (current === request) showError(error);
+  }
+}
+
+function countFrame() {
+  frames++;
+  video.requestVideoFrameCallback(countFrame);
+}
+
+async function init() {
+  if (!navigator.mediaDevices) {
+    return setStatus("Camera access needs http://localhost or HTTPS.", true);
+  }
+  let cameras = await listCameras();
+  if (!cameras.some((c) => c.label)) {
+    // Camera names stay hidden until access is granted.
+    try {
+      const probe = await navigator.mediaDevices.getUserMedia({ video: true });
+      probe.getTracks().forEach((track) => track.stop());
+    } catch (error) {
+      // The default webcam may be busy in vtube-studio; the virtual one can still work.
+      if (error.name !== "NotReadableError") return showError(error);
+    }
+    cameras = await listCameras();
+  }
+  fillList(cameras);
+  await start();
+
+  navigator.mediaDevices.addEventListener("devicechange", async () => {
+    const before = camera.value;
+    fillList(await listCameras());
+    if (camera.value !== before) start();
+  });
+}
+
+camera.addEventListener("change", () => {
+  localStorage.setItem(STORAGE_KEY, camera.value);
+  start();
+});
+$("reconnect").addEventListener("click", start);
+mirror.addEventListener("change", () => video.classList.toggle("mirrored", mirror.checked));
+
+if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(countFrame);
+let lastTick = performance.now();
+setInterval(() => {
+  const now = performance.now();
+  const fps = Math.round((frames * 1000) / (now - lastTick));
+  frames = 0;
+  lastTick = now;
+  if (stream?.active && video.videoWidth) setStatus(`${video.videoWidth}×${video.videoHeight}, ${fps} FPS`);
+}, 1000);
+
+init().catch(showError);
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+{
+  "format_version": 7,
+  "name": "New Year",
+  "output": {"width": 1280, "height": 720, "fps": 30},
+  "scenes": [
+    {"id": "main", "name": "New Year", "camera": "camera", "background": "video", "ambient": 2.3, "objects": [
+      {"id": "camera", "type": "camera", "name": "Camera", "position": [0, 0, 61.1944], "fov": 63},
+      {"id": "you", "type": "webcam", "name": "You", "height": 75},
+      {"id": "head", "type": "head", "name": "Head", "parent": "you"},
+      {"id": "hat", "type": "model", "name": "Hat", "parent": "head", "model": "builtin:hats/santa_hat.glb"},
+      {"id": "beard", "type": "model", "name": "Beard", "parent": "head", "model": "builtin:hats/santa_beard.glb", "visible": false},
+      {"id": "tree", "type": "model", "name": "Tree", "position": [-134.6, -116, -113], "scale": 1.45, "model": "builtin:models/christmas_tree.glb"},
+      {"id": "lamp", "type": "light", "name": "Lamp", "position": [40, 80, 60], "rotation": [-40, 30, 0], "kind": "directional"},
+      {"id": "snow", "type": "particles", "name": "Snow", "position": [0, 0, -45]},
+      {"id": "sparks", "type": "particles", "name": "Sparks", "position": [0, 0, -30], "amount": 400, "size": 3, "speed": -60, "visible": false},
+      {"id": "greeting", "type": "text", "name": "Greeting", "text": "Happy New Year!", "position": [0, -36], "size": 12, "color": "#ffe9a8", "visible": false, "motion": "pulse", "motion_amount": 5, "appear": "pop", "appear_time": 0.4}
+    ]}
+  ],
+  "events": [
+    {"id": "party", "name": "Party", "trigger": {"type": "key", "key": "F8", "global": false}, "mode": "timed", "time": 6, "actions": [
+      {"type": "object", "scene": "main", "object": "sparks", "visible": true},
+      {"type": "object", "scene": "main", "object": "greeting", "visible": true}
+    ]},
+    {"id": "beard", "name": "Beard", "trigger": {"type": "smile", "level": 0.5}, "mode": "hold", "actions": [
+      {"type": "object", "scene": "main", "object": "beard", "visible": true}
+    ]},
+    {"id": "reminder", "name": "Greeting", "trigger": {"type": "timer", "period": 300}, "mode": "timed", "time": 8, "actions": [
+      {"type": "object", "scene": "main", "object": "greeting", "visible": true}
+    ]}
+  ],
+  "nodes": [
+    {"id": "camera", "type": "CameraSource", "params": {"device": 0, "fov": 63, "pose_smoothing": 0.48}, "position": [-116, 23]},
+    {"id": "mask", "type": "PersonMask", "position": [127, 220]},
+    {"id": "blur", "type": "BackgroundBlur", "params": {"radius": 34.9, "feather": 0.08}, "position": [379, -95]},
+    {"id": "scene", "type": "SceneRender", "params": {"scene": "main"}, "position": [638, 68]},
+    {"id": "output", "type": "Output", "position": [1180, 160]}
+  ],
+  "links": [
+    {"from": ["camera", "video"], "to": ["mask", "video"]},
+    {"from": ["camera", "video"], "to": ["blur", "video"]},
+    {"from": ["mask", "mask"], "to": ["blur", "mask"]},
+    {"from": ["blur", "video"], "to": ["scene", "video"]},
+    {"from": ["mask", "mask"], "to": ["scene", "mask"]},
+    {"from": ["scene", "video"], "to": ["output", "video"]}
+  ]
+}

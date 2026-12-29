@@ -1,0 +1,50 @@
+{
+  "format_version": 7,
+  "name": "2D avatar",
+  "output": {"width": 1280, "height": 720, "fps": 30},
+  "scenes": [
+    {"id": "main", "name": "2D avatar", "camera": "camera", "background": "#35506b", "objects": [
+      {"id": "camera", "type": "camera", "name": "Camera", "position": [0, 0, 61.1944], "fov": 63},
+      {"id": "body", "type": "image", "name": "Body", "image": "builtin:avatar/body.png", "position": [0, -34], "height": 50, "motion": "bob", "motion_amount": 0.4, "motion_period": 4, "links": [
+        {"field": "position", "axis": "x", "channel": "head_x", "from": [-40, 40], "to": [-25, 25]},
+        {"field": "position", "axis": "y", "channel": "head_y", "from": [-20, 20], "to": [-4, 4]},
+        {"field": "scale", "channel": "head_near", "from": [-0.5, 1], "to": [-0.15, 0.3]}
+      ]},
+      {"id": "head", "type": "image", "name": "Head", "parent": "body", "image": "builtin:avatar/head.png", "position": [0, 17], "height": 80, "links": [
+        {"field": "rotation", "channel": "head_tilt", "from": [-30, 30], "to": [22, -22]}
+      ]},
+      {"id": "eyes_open", "type": "image", "name": "Eyes open", "parent": "head", "image": "builtin:avatar/eyes_open.png", "position": [0, 16], "height": 10, "appear": "none", "links": [
+        {"field": "visible", "channel": "blink", "below": 0.5},
+        {"field": "position", "axis": "x", "channel": "head_turn", "from": [-30, 30], "to": [-3.5, 3.5]},
+        {"field": "position", "axis": "y", "channel": "head_nod", "from": [-20, 20], "to": [-2.5, 2.5]}
+      ]},
+      {"id": "eyes_closed", "type": "image", "name": "Eyes closed", "parent": "head", "image": "builtin:avatar/eyes_closed.png", "position": [0, 16], "height": 10, "visible": false, "appear": "none", "links": [
+        {"field": "visible", "channel": "blink", "above": 0.5},
+        {"field": "position", "axis": "x", "channel": "head_turn", "from": [-30, 30], "to": [-3.5, 3.5]},
+        {"field": "position", "axis": "y", "channel": "head_nod", "from": [-20, 20], "to": [-2.5, 2.5]}
+      ]},
+      {"id": "mouth_closed", "type": "image", "name": "Mouth closed", "parent": "head", "image": "builtin:avatar/mouth_closed.png", "position": [0, 8], "height": 10, "appear": "none", "links": [
+        {"field": "visible", "channel": "mouth_open", "below": 0.2},
+        {"field": "position", "axis": "x", "channel": "head_turn", "from": [-30, 30], "to": [-3, 3]},
+        {"field": "position", "axis": "y", "channel": "head_nod", "from": [-20, 20], "to": [-2, 2]}
+      ]},
+      {"id": "mouth_open", "type": "image", "name": "Mouth open", "parent": "head", "image": "builtin:avatar/mouth_open.png", "position": [0, 8], "height": 10, "visible": false, "appear": "none", "links": [
+        {"field": "visible", "channel": "mouth_open", "above": 0.2},
+        {"field": "position", "axis": "x", "channel": "head_turn", "from": [-30, 30], "to": [-3, 3]},
+        {"field": "position", "axis": "y", "channel": "head_nod", "from": [-20, 20], "to": [-2, 2]}
+      ]},
+      {"id": "hair", "type": "image", "name": "Hair", "parent": "head", "image": "builtin:avatar/hair.png", "height": 80, "links": [
+        {"field": "position", "axis": "x", "channel": "head_turn", "from": [-30, 30], "to": [-1, 1]}
+      ]}
+    ]}
+  ],
+  "nodes": [
+    {"id": "camera", "type": "CameraSource", "position": [0, 0]},
+    {"id": "scene", "type": "SceneRender", "params": {"scene": "main"}, "position": [360, 0]},
+    {"id": "output", "type": "Output", "position": [840, 0]}
+  ],
+  "links": [
+    {"from": ["camera", "video"], "to": ["scene", "video"]},
+    {"from": ["scene", "video"], "to": ["output", "video"]}
+  ]
+}

@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.7.2
+  GODOT_SHA256: cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4
+  TEMPLATES_SHA256: f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011
+
+jobs:
+  python:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install the libraries MediaPipe needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libgl1 libgles2 libglib2.0-0t64 libportaudio2
+      # The MediaPipe models and the test video: their servers answer 503 when busy.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/vtube-models
+          key: vtube-models-${{ hashFiles('apps/vtube-studio/python/packages/vtube-tracker/src/vtube_tracker/models.py', 'apps/vtube-studio/python/packages/vtube-tracker/tests/conftest.py') }}
+      - run: apps/vtube-studio/scripts/ci.sh python
+        env:
+          VTUBE_MODELS_DIR: ${{ runner.temp }}/vtube-models
+
+  godot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install a CPU Vulkan driver and a virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2t64 libfontconfig1 libpulse0 libvulkan1 mesa-vulkan-drivers \
+            libx11-6 libxcursor1 libxext6 libxi6 libxinerama1 libxkbcommon0 libxrandr2 \
+            libxrender1 xauth xvfb
+      - uses: actions/cache@v4
+        id: godot
+        with:
+          path: |
+            ~/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_SHA256 }}-${{ env.TEMPLATES_SHA256 }}
+      - name: Download Godot and its export templates
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          url="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          name="Godot_v${GODOT_VERSION}-stable"
+          templates="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip "$url/${name}_linux.x86_64.zip"
+          curl -fsSL --retry 3 -o templates.zip "$url/${name}_export_templates.tpz"
+          echo "$GODOT_SHA256  godot.zip" | sha256sum -c
+          echo "$TEMPLATES_SHA256  templates.zip" | sha256sum -c
+          unzip -q godot.zip
+          mkdir -p "$HOME/godot-bin" "$templates"
+          install -m 755 "${name}_linux.x86_64" "$HOME/godot-bin/godot"
+          # Only the release templates of the three desktop systems.
+          unzip -q -j templates.zip -d "$templates" templates/version.txt templates/macos.zip \
+            templates/linux_release.x86_64 templates/windows_release_x86_64.exe
+      - run: echo "$HOME/godot-bin" >> "$GITHUB_PATH"
+      - run: apps/vtube-studio/scripts/ci.sh godot
+      - run: apps/vtube-studio/scripts/ci.sh export
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-export
+          path: apps/vtube-studio/godot/export/
+          retention-days: 7

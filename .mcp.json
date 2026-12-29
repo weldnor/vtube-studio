@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "vtube-studio": {
+      "command": "uv",
+      "args": ["run", "--frozen", "--project", "apps/vtube-studio/python", "vtube-mcp"]
+    }
+  }
+}

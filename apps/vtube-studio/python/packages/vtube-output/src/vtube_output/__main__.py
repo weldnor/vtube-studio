@@ -1,0 +1,62 @@
+"""Command line of the output."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import signal
+import sys
+
+from .browser import DEFAULT_BROWSER_PORT, BrowserSource
+from .environment import find_problem
+
+DEFAULT_PORT = 7711
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="vtube-output", description=__doc__)
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="TCP port for Godot")
+    parser.add_argument(
+        "--browser-port",
+        type=int,
+        default=DEFAULT_BROWSER_PORT,
+        help="port of the page for a Browser source of OBS (default: %(default)s)",
+    )
+    parser.add_argument("--check", action="store_true", help="check the driver and exit")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="receive frames without a virtual camera"
+    )
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    problem = None if args.dry_run else find_problem()
+    if args.check:
+        print(problem or "The virtual camera driver is installed.")
+        return 1 if problem else 0
+    if problem:
+        logging.getLogger("vtube.output").warning("%s", problem)
+
+    from .output import Output
+    from .recording import Recording
+    from .sinks import Mode, NullSink, Sink, VirtualCamera
+
+    def create_sink(mode: Mode) -> Sink:
+        if mode.file:
+            return Recording(mode)
+        if mode.is_transparent:
+            return BrowserSource(mode, args.browser_port)
+        return NullSink(mode) if args.dry_run else VirtualCamera(mode)
+
+    try:
+        output = Output(args.port, create_sink)
+    except OSError as error:
+        print(f"Cannot listen on port {args.port}: {error}", file=sys.stderr)
+        return 1
+    for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), lambda *_: output.stop())
+    output.run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

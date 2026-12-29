@@ -1,0 +1,47 @@
+[project]
+name = "vtube-studio"
+version = "0.1.0"
+description = "vtube-studio: Python side (tracker, protocol, virtual camera output)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "vtube-protocol",
+    "vtube-tracker",
+    "vtube-output",
+    "vtube-hotkeys",
+    "vtube-launcher",
+    "vtube-mcp",
+]
+
+[tool.uv]
+# pynput uses it only for reading the devices directly. It has no wheels, so Linux would need a compiler.
+override-dependencies = ["evdev ; sys_platform == 'never'"]
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+vtube-protocol = { workspace = true }
+vtube-tracker = { workspace = true }
+vtube-output = { workspace = true }
+vtube-hotkeys = { workspace = true }
+vtube-launcher = { workspace = true }
+vtube-mcp = { workspace = true }
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8", "mypy>=1.13"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.pytest.ini_options]
+testpaths = ["packages"]
+
+[tool.mypy]
+strict = true
+files = ["packages/vtube-protocol/src", "packages/vtube-tracker/src", "packages/vtube-output/src", "packages/vtube-hotkeys/src", "packages/vtube-launcher/src", "packages/vtube-mcp/src"]
+mypy_path = ["packages/vtube-protocol/src", "packages/vtube-tracker/src", "packages/vtube-output/src", "packages/vtube-hotkeys/src", "packages/vtube-launcher/src", "packages/vtube-mcp/src"]
+
+[[tool.mypy.overrides]]
+module = ["mediapipe.*", "cv2.*", "pyvirtualcam.*", "pynput.*"]
+ignore_missing_imports = true

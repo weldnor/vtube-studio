@@ -1,0 +1,37 @@
+{
+  "format_version": 5,
+  "name": "Background blur",
+  "output": {"width": 1280, "height": 720, "fps": 30},
+  "scenes": [
+    {"id": "main", "name": "My scene", "camera": "camera", "background": "video", "ambient": 0.5, "objects": [
+      {"id": "camera", "type": "camera", "name": "Camera", "position": [0, 0, 61.1944], "fov": 63},
+      {"id": "you", "type": "webcam", "name": "You", "height": 75},
+      {"id": "head", "type": "head", "name": "Head", "parent": "you"}
+    ]}
+  ],
+  "nodes": [
+    {"id": "camera", "type": "CameraSource", "position": [0, 0]},
+    {"id": "mask", "type": "PersonMask", "position": [230, 260]},
+    {"id": "blur", "type": "BackgroundBlur", "position": [490, 0]},
+    {"id": "invert", "type": "MaskInvert", "position": [490, 370]},
+    {"id": "blur_view", "type": "VideoPreview", "position": [750, -110]},
+    {"id": "background_view", "type": "MaskPreview", "position": [750, 340]},
+    {"id": "dim", "type": "Blend", "params": {"mode": "multiply", "opacity": 0.5}, "position": [1070, 0]},
+    {"id": "scene", "type": "SceneRender", "params": {"scene": "main"}, "position": [1330, 0]},
+    {"id": "output", "type": "Output", "position": [1590, 0]}
+  ],
+  "links": [
+    {"from": ["camera", "video"], "to": ["mask", "video"]},
+    {"from": ["camera", "video"], "to": ["blur", "video"]},
+    {"from": ["mask", "mask"], "to": ["blur", "mask"]},
+    {"from": ["mask", "mask"], "to": ["invert", "mask"]},
+    {"from": ["invert", "mask"], "to": ["background_view", "mask"]},
+    {"from": ["blur", "video"], "to": ["blur_view", "video"]},
+    {"from": ["blur_view", "video"], "to": ["dim", "video"]},
+    {"from": ["blur_view", "video"], "to": ["dim", "overlay"]},
+    {"from": ["background_view", "mask"], "to": ["dim", "mask"]},
+    {"from": ["dim", "video"], "to": ["scene", "video"]},
+    {"from": ["mask", "mask"], "to": ["scene", "mask"]},
+    {"from": ["scene", "video"], "to": ["output", "video"]}
+  ]
+}

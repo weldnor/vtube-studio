@@ -1,0 +1,22 @@
+{
+  "format_version": 7,
+  "name": "3D avatar",
+  "output": {"width": 1280, "height": 720, "fps": 30},
+  "scenes": [
+    {"id": "main", "name": "3D avatar", "camera": "camera", "background": "#35506b", "ambient": 0.6, "objects": [
+      {"id": "camera", "type": "camera", "name": "Camera", "position": [0, 0, 125], "fov": 40},
+      {"id": "light", "type": "light", "name": "Light", "position": [-60, 60, 80]},
+      {"id": "avatar", "type": "avatar", "name": "Avatar", "avatar": "builtin:avatars/godette.vrm", "position": [0, -110, 0]},
+      {"id": "head", "type": "head", "name": "Head", "parent": "avatar"}
+    ]}
+  ],
+  "nodes": [
+    {"id": "camera", "type": "CameraSource", "position": [0, 0]},
+    {"id": "scene", "type": "SceneRender", "params": {"scene": "main"}, "position": [360, 0]},
+    {"id": "output", "type": "Output", "position": [840, 0]}
+  ],
+  "links": [
+    {"from": ["camera", "video"], "to": ["scene", "video"]},
+    {"from": ["scene", "video"], "to": ["output", "video"]}
+  ]
+}
