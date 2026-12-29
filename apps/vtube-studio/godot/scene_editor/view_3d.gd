@@ -109,6 +109,8 @@ func focus_selected() -> void:
 	var area := AABB(Vector3.ONE * -0.4, Vector3.ONE * 0.8)
 	if object != null:
 		area = _world_bounds(object)
+	for name in _joints():
+		area = area.expand(_joint(name).origin)
 	_target = area.get_center()
 	_distance = maxf(area.size.length(), 0.2) * 1.3
 	_place_camera()

@@ -1464,6 +1464,7 @@ func test_a_pose_is_made_with_the_mouse() -> void:
 	check(avatar.rig.bone_place("LeftHand").origin.distance_to(left) < 0.001, "stands as it was made")
 
 	# The same file again, and another one with a name that is taken.
+	model.files.file_replaced.connect(editor.runtime.reload)  # as `EditorScreen` does
 	editor.edit_pose()
 	check_eq(inspector.pose_panel.file_name.text, "Hello", "the same name")
 	editor.pose.select("Hips")
