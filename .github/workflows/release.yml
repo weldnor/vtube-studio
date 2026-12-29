@@ -1,8 +1,8 @@
 name: Release build
 
-# Installers for Windows and Linux and a single-file executable for macOS. Runs only on a version tag
-# or by hand, not on every pull request: three systems cost many Actions minutes. It uploads the
-# builds as workflow artifacts and does not publish a release.
+# Installers for Windows and Linux and a single-file executable for macOS. Runs on a version tag
+# or by hand, and on a pull request only if it changes the packaging (without macOS): three systems
+# cost many Actions minutes. It uploads the builds as workflow artifacts and does not publish a release.
 on:
   push:
     tags: ["v*"]
@@ -12,9 +12,19 @@ on:
         description: Build for macOS too (its machines may be long to wait for)
         type: boolean
         default: true
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - apps/vtube-studio/packaging/**
+      - apps/vtube-studio/scripts/build_binary.sh
+      - apps/vtube-studio/scripts/test_installer.sh
 
 permissions:
   contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GODOT_VERSION: 4.7.2

@@ -22,7 +22,7 @@ Inno Setup into `build/` by itself.
 it changes the current account and therefore runs only in CI.
 
 The "Release build" workflow builds and tests all of them: on a `v*` tag or by hand (Actions → Release build → Run workflow, where
-macOS can be left out); the files are in the artifacts of the run, it does not publish a release.
+macOS can be left out), and for Windows and Linux in a pull request that changes the packaging. The files are in the artifacts of the run, it does not publish a release.
 
 ## The application
 
