@@ -11,6 +11,7 @@ const GRID_CELLS := 20  # to every side
 const GRID_CELL_CM := 20.0
 const FLY_M := 1.5  # per second
 const MARKER := 13.0
+const JOINT := 10.0  # pixels around it that select a bone
 const EDGES: Array[Vector2i] = [
 	Vector2i(0, 1), Vector2i(2, 3), Vector2i(4, 5), Vector2i(6, 7), Vector2i(0, 2), Vector2i(1, 3),
 	Vector2i(4, 6), Vector2i(5, 7), Vector2i(0, 4), Vector2i(1, 5), Vector2i(2, 6), Vector2i(3, 7),
@@ -23,7 +24,13 @@ const FLY_KEYS: Dictionary = {
 var gizmo := Gizmo.new()
 var camera := Camera3D.new()
 
+## Returns the SceneAvatar of the selected object, or null.
+var get_avatar := func() -> SceneAvatar: return null
+
 var _edit: SceneEdit
+var _pose: PoseEdit
+var _is_pose_dragged := false
+var _tool := Gizmo.Tool.MOVE
 var _still: StillFrame
 var _runtime: SceneRuntime
 var _picker := ObjectPicker.new()
@@ -39,8 +46,9 @@ var _is_orbiting := false
 var _keys: Dictionary = {}  # pressed while looking
 
 
-func _init(edit: SceneEdit, still: StillFrame) -> void:
+func _init(edit: SceneEdit, still: StillFrame, pose: PoseEdit) -> void:
 	_edit = edit
+	_pose = pose
 	_still = still
 	focus_mode = Control.FOCUS_ALL
 	clip_contents = true
@@ -108,6 +116,7 @@ func focus_selected() -> void:
 
 func set_tool(tool: Gizmo.Tool) -> void:
 	finish_drag()
+	_tool = tool
 	gizmo.tool = tool
 	gizmo.hovered = -1
 
@@ -123,7 +132,24 @@ func is_dragging() -> bool:
 func finish_drag() -> void:
 	if is_dragging():
 		gizmo.stop()
-		_edit.model.end_gesture()
+		if _is_pose_dragged:
+			_is_pose_dragged = false
+			_pose.end_drag()
+		else:
+			_edit.model.end_gesture()
+
+
+func finish_drag_of_closed_pose() -> void:
+	if _is_pose_dragged and not _pose.is_open:
+		finish_drag()
+
+
+## Gives what the mouse has changed to the object, or to the bone.
+func _set_values(values: Dictionary) -> void:
+	if _is_pose_dragged:
+		_pose.set_values(values)
+	else:
+		_edit.set_values(values)
 
 
 func _notification(what: int) -> void:
@@ -155,7 +181,7 @@ func _gui_input(event: InputEvent) -> void:
 		var key := event as InputEventKey
 		if key.keycode == KEY_ESCAPE and key.pressed and is_dragging():
 			var fields := gizmo._start_fields
-			_edit.set_values(fields)
+			_set_values(fields)
 			finish_drag()
 			accept_event()
 		elif FLY_KEYS.has(key.keycode) and (_is_looking or not key.pressed):
@@ -217,7 +243,7 @@ func _on_button(event: InputEventMouseButton) -> void:
 
 func _on_motion(event: InputEventMouseMotion) -> void:
 	if is_dragging():
-		_edit.set_values(gizmo.drag(event.position, event.is_command_or_control_pressed()))
+		_set_values(gizmo.drag(event.position, event.is_command_or_control_pressed()))
 	elif _is_looking:
 		# The eye stays, the target moves around it.
 		var eye := _eye()
@@ -237,11 +263,59 @@ func _press(at: Vector2) -> void:
 	_place_camera()
 	_place_gizmo()
 	var handle := gizmo.handle_at(at) if _has_gizmo() else -1
+	if _pose.is_open:
+		if handle >= 0:
+			_is_pose_dragged = true
+			_pose.begin_drag()
+			gizmo.start(handle, at, _pose.values())
+		else:
+			_pose.select(bone_at(at))
+		return
 	if handle >= 0:
 		_edit.model.begin_gesture()
 		gizmo.start(handle, at, _edit.place_values())
 		return
 	_edit.select(object_at(at))
+
+
+## The nearest joint of the avatar whose pose is being made, or an empty string.
+func bone_at(at: Vector2) -> String:
+	var result := ""
+	var nearest := JOINT
+	for name in _joints():
+		var place := _joint(name).origin
+		if camera.is_position_behind(place):
+			continue
+		var distance := camera.unproject_position(place).distance_to(at)
+		if distance < nearest:
+			nearest = distance
+			result = name
+	return result
+
+
+## Where a click selects the bone, for tests.
+func joint_point(name: String) -> Vector2:
+	return camera.unproject_position(_joint(name).origin)
+
+
+## The bones that are drawn: fingers only of the hand that is chosen.
+func _joints() -> PackedStringArray:
+	var avatar: SceneAvatar = get_avatar.call() if _pose.is_open else null
+	if avatar == null or avatar.rig == null:
+		return []
+	var side := PoseEdit.hand_side(_pose.bone)
+	return PackedStringArray(Array(avatar.rig.bones()).filter(
+		func(name: String) -> bool:
+			return name not in PoseEdit.LEFT_OUT and (
+				not PoseEdit.is_finger(name) or side != "" and name.begins_with(side)
+			)
+	))
+
+
+## In the scene, with the axes in which the bone turns.
+func _joint(name: String) -> Transform3D:
+	var avatar: SceneAvatar = get_avatar.call()
+	return avatar.global_transform * avatar.rig.bone_place(name)
 
 
 ## The object that a click selects, or an empty string.
@@ -287,11 +361,22 @@ func _selected() -> SceneObject:
 
 ## Tracking places the heads and hands.
 func _has_gizmo() -> bool:
+	if _pose.is_open:
+		return _pose.bone in _joints()
 	return _selected() != null and not SceneRegistry.is_tracked(_selected().type)
 
 
 func _place_gizmo() -> void:
-	if _has_gizmo():
+	gizmo.tool = _tool
+	if _pose.is_open:
+		if not _has_gizmo():
+			return
+		# Only the hips have a place of their own.
+		var can_move := _pose.bone == PoseEdit.HIPS and _tool == Gizmo.Tool.MOVE
+		gizmo.tool = Gizmo.Tool.MOVE if can_move else Gizmo.Tool.ROTATE
+		var joint := _joint(_pose.bone)
+		gizmo.place(camera, joint, joint.origin)
+	elif _has_gizmo():
 		var pivot := _selected().pivot as Node3D
 		gizmo.place(camera, (pivot.get_parent() as Node3D).global_transform, _selected().rest_position())
 
@@ -307,6 +392,11 @@ static func _world_bounds(object: SceneObject) -> AABB:
 func _draw() -> void:
 	if _runtime == null:
 		return
+	if _pose.is_open:
+		_draw_joints()
+		if _has_gizmo():
+			gizmo.draw(self)
+		return
 	for id: String in _runtime.objects:
 		var object: SceneObject = _runtime.objects[id]
 		if object.type in MARKED:
@@ -317,6 +407,23 @@ func _draw() -> void:
 			_draw_box((selected.pivot as Node3D).global_transform, selected.bounds())
 		if _has_gizmo():
 			gizmo.draw(self)
+
+
+func _draw_joints() -> void:
+	var avatar: SceneAvatar = get_avatar.call()
+	var names := _joints()
+	for name in names:
+		if avatar.rig.above(name) in names:
+			_draw_segment(_joint(avatar.rig.above(name)).origin, _joint(name).origin, Color("ffffff90"))
+	for name in names:
+		var place := _joint(name).origin
+		if camera.is_position_behind(place):
+			continue
+		var is_selected := name == _pose.bone
+		var radius := 3.0 if PoseEdit.is_finger(name) else 5.0
+		var color := Color.WHITE if is_selected else AppTheme.OBJECT_COLORS["avatar"]
+		draw_circle(camera.unproject_position(place), radius + 1.5, Color("000000a0"))
+		draw_circle(camera.unproject_position(place), radius, color)
 
 
 func _draw_box(place: Transform3D, box: AABB) -> void:

@@ -8,11 +8,16 @@ const RECOVERY_DIR := "user://recovery"
 ## Writes the whole text next to the file first, so that a failure leaves the old file intact.
 ## Returns an error text, or an empty string.
 static func write(path: String, text: String) -> String:
+	return write_bytes(path, text.to_utf8_buffer())
+
+
+## The same for any content.
+static func write_bytes(path: String, content: PackedByteArray) -> String:
 	var temporary := path + ".tmp"
 	var file := FileAccess.open(temporary, FileAccess.WRITE)
 	if file == null:
 		return "cannot write '%s': %s" % [path, error_string(FileAccess.get_open_error())]
-	file.store_string(text)
+	file.store_buffer(content)
 	file.flush()
 	var error := file.get_error()
 	file.close()

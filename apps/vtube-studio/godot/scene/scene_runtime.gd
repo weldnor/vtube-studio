@@ -92,6 +92,7 @@ func reload(path: String) -> void:
 		if object.content is SceneAvatar:
 			if (object.content as SceneAvatar).path == path:
 				(object.content as SceneAvatar).reload()
+			(object.content as SceneAvatar).reload_pose(path)
 			continue
 		var field := SceneObject.file_field(object.type)
 		if field == "" or object.data[field] != path:

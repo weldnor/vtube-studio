@@ -234,6 +234,8 @@ func choices_of(action: Dictionary, field: String) -> Dictionary:
 					is_fit = data.get("type") == "camera"
 				elif action.get("type") == "animation":
 					is_fit = data.get("type") == "model"
+				elif action.get("type") == "pose":
+					is_fit = data.get("type") == "avatar"
 				else:
 					is_fit = not SceneRegistry.is_logic(str(data.get("type")))
 				if is_fit:

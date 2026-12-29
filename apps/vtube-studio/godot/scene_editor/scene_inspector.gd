@@ -39,6 +39,8 @@ const CAMERA_TIME_NOTE := (
 signal script_edit_requested
 signal script_new_requested
 signal script_choose_requested
+## The user wants to make a pose for the avatar.
+signal pose_edit_requested
 
 ## Field -> ParamControl.
 var fields: Dictionary = {}
@@ -49,6 +51,8 @@ var script_field: ScriptField
 var outside: Dictionary = {}
 var show_camera := Button.new()
 var fit_camera := Button.new()
+var edit_pose := Button.new()
+var pose_panel: PosePanel
 var duplicate_scene := Button.new()
 var remove_scene := Button.new()
 ## Returns the clips of the selected model.
@@ -60,6 +64,7 @@ var avatar_note := _note("")
 var avatar_warning := _note("")
 
 var _edit: SceneEdit
+var _pose: PoseEdit
 var _tracking: Tracking
 var _title := AppTheme.label("", 17, 600)
 var _swatch := TextureRect.new()
@@ -70,8 +75,9 @@ var _content := VBoxContainer.new()
 var _shown: Array = []  # what the controls belong to: scene, object, type, type of the parent
 
 
-func _init(edit: SceneEdit, tracking: Tracking) -> void:
+func _init(edit: SceneEdit, tracking: Tracking, pose: PoseEdit) -> void:
 	_edit = edit
+	_pose = pose
 	_tracking = tracking
 	add_theme_constant_override("separation", 10)
 	var line := HBoxContainer.new()
@@ -92,8 +98,16 @@ func _init(edit: SceneEdit, tracking: Tracking) -> void:
 	add_child(_notes)
 	_content.add_theme_constant_override("separation", 10)
 	add_child(_content)
+	pose_panel = PosePanel.new(pose)
+	pose_panel.get_avatar = func() -> SceneAvatar: return get_avatar.call()
+	add_child(pose_panel)
+	pose.changed.connect(_show_pose)
 
 	show_camera.pressed.connect(func() -> void: _edit.set_scene_value("camera", _edit.selected))
+	edit_pose.text = "Edit pose..."
+	edit_pose.custom_minimum_size.y = 36
+	edit_pose.tooltip_text = "Turn the bones of the character in the 3D view and save it as a pose"
+	edit_pose.pressed.connect(pose_edit_requested.emit)
 	fit_camera.text = "Fit to webcam"
 	fit_camera.tooltip_text = "Move the camera to where the webcam fills the frame"
 	fit_camera.pressed.connect(func() -> void: _edit.fit_to_webcam())
@@ -128,7 +142,7 @@ func refresh() -> void:
 		_swatch.set_meta("color", color)
 		_swatch.texture = AppTheme.color_swatch(color)
 	_subtitle.text = SUBTITLES.get(type, "Unknown type of object. You can only delete it.")
-	_subtitle.visible = not is_scene
+	_show_pose()
 	var lines: PackedStringArray = []
 	for problem in _edit.model.scene_problems:
 		if problem.scene == _edit.scene and problem.object == _edit.selected:
@@ -188,10 +202,17 @@ func show_avatar() -> void:
 		lines.append("%d triangles, %d materials." % [avatar.triangles, avatar.materials])
 	avatar_note.text = "\n".join(lines)
 	avatar_note.visible = not lines.is_empty()
+	edit_pose.disabled = avatar == null or avatar.model == null
 	if fields.has("expression"):
 		(fields["expression"] as ParamControl).show_expressions(
 			avatar.expressions() if avatar != null else null
 		)
+
+
+## While a pose is being made, only it is here.
+func _show_pose() -> void:
+	_content.visible = not _pose.is_open
+	_subtitle.visible = _edit.selected != "" and not _pose.is_open
 
 
 func _has_camera() -> bool:
@@ -209,6 +230,8 @@ func _build(type: String, parent_type: String) -> void:
 	links.clear()
 	script_field = null
 	outside.clear()
+	if edit_pose.get_parent() != null:
+		edit_pose.get_parent().remove_child(edit_pose)
 	for part: Container in [_notes, _content]:
 		for child in part.get_children():
 			part.remove_child(child)
@@ -233,6 +256,8 @@ func _build(type: String, parent_type: String) -> void:
 			pass  # the head and the hands of a character are always there
 		elif field not in ["parent", "links"]:  # changed in the tree and next to the fields
 			_add(field, specs[field])
+			if field == "pose":
+				_content.add_child(edit_pose)
 
 
 func _add_script() -> void:
@@ -366,3 +391,9 @@ static func _note(text: String) -> Label:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size.x = 200
 	return label
+
+
+## The button is kept when the fields are built again.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(edit_pose) and edit_pose.get_parent() == null:
+		edit_pose.free()

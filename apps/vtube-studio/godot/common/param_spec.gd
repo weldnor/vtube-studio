@@ -4,7 +4,8 @@ extends RefCounted
 ##
 ## Kinds: "float", "int", "bool", "vector3" and "vector2" (lists of numbers), "text", "color"
 ## ("#rrggbb"), "background" ("video", "transparent" or a color), "model", "avatar", "image", "lut"
-## and "sound" (path to a file),
+## and "sound" (path to a file), "pose" (the same for a pose or an animation of a character; with `optional`
+## it may be an empty text),
 ## "script" (path to a .lua file, or an empty text), "animation" (name of a clip of the model, or an empty text), "device" (camera index or name),
 ## "scene" (id of a scene of the project), "scene_camera" (id of a camera of the scene that the node shows,
 ## or an empty text for the active one), "links" (see `ObjectLinks`, `type` is that of the object) and
@@ -56,6 +57,12 @@ static func check(spec: Dictionary, value: Variant) -> String:
 			return _check_file(value, "a LUT", Assets.LUT_EXTENSIONS, ".cube tables are")
 		"sound":
 			return _check_file(value, "a sound", Assets.SOUND_EXTENSIONS, "WAV, OGG and MP3 sounds are")
+		"pose":
+			if value is String and value == "" and spec.get("optional", false):
+				return ""
+			return _check_file(
+				value, "a pose", Assets.POSE_EXTENSIONS, ".vrma poses and animations are"
+			)
 		"script":
 			if value is String and value == "":
 				return ""

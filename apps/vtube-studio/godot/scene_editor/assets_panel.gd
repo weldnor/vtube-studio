@@ -5,10 +5,10 @@ extends VBoxContainer
 
 const FILTERS: Dictionary = {
 	"all": "All", "model": "Models", "avatar": "Avatars", "image": "Images", "script": "Scripts",
-	"sound": "Sounds", "unused": "Unused",
+	"sound": "Sounds", "pose": "Poses", "unused": "Unused",
 }
 const PICTURE := Vector2(84, 64)
-const KIND_TITLES: Dictionary = {"model": "model", "avatar": "character", "image": "image"}
+const KIND_TITLES: Dictionary = {"model": "model", "avatar": "character", "image": "image", "pose": "pose"}
 const NOTHING_YET := "Nothing here yet. Import a file or drop it on the window."
 const NOTHING_FOUND := "Nothing found."
 const NOTHING_UNUSED := "The project uses all its files."
@@ -126,7 +126,10 @@ func _init(edit: SceneEdit) -> void:
 	back.add_child(AppTheme.scroll(groups, 10, 8))
 	add_child(back)
 	add_child(_create_details())
-	_built_in = ModelLibrary.built_in() + ModelLibrary.built_in_avatars() + ModelLibrary.built_in_images()
+	_built_in = (
+		ModelLibrary.built_in() + ModelLibrary.built_in_avatars() + ModelLibrary.built_in_images()
+		+ ModelLibrary.built_in_poses()
+	)
 	_files.finished.connect(
 		func(_items: Array[ProjectFiles.Item], _has_changed: bool) -> void: _is_disk_old = true
 	)
@@ -355,6 +358,11 @@ func _show_action(kind: String) -> void:
 		add_button.disabled = true
 		add_button.tooltip_text = (
 			"Choose it in a Sound file node on Pipeline or in an action “Play a sound” on Events"
+		)
+	elif kind == "pose":
+		add_button.disabled = true
+		add_button.tooltip_text = (
+			"Choose it in the “Pose or animation” field of an avatar or in an action “Move an avatar” on Events"
 		)
 	elif kind == "lut":
 		add_button.disabled = true

@@ -74,6 +74,7 @@ const FILE_COLORS: Dictionary = {
 	"lut": Color("f0c75e"),
 	"script": Color("a5d08a"),
 	"sound": Color("e39a5c"),
+	"pose": Color("b08ad6"),
 }
 ## Colors of the code of scripts.
 const CODE_KEYWORD := Color("e58aa0")

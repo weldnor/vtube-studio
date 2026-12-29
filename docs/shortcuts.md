@@ -32,6 +32,14 @@ Undo is shared by the graph, the scenes and the events. A key assigned to an eve
 | `Shift+D` | duplicate the object with everything inside it |
 | `F2` | rename the object |
 
+"Scene", while a pose of an avatar is edited:
+
+| Keys | Action |
+|---|---|
+| `W`, `E` | move the hips, turn a bone |
+| `Esc` | choose no bone |
+| `Ctrl+Z`, `Ctrl+Shift+Z` | undo, redo a step of the pose |
+
 "Scene", when the cursor is in the code of a script:
 
 | Keys | Action |

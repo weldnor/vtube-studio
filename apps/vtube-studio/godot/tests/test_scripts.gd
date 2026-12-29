@@ -906,3 +906,60 @@ end
 	check_eq(heard.size(), 2, "nothing more is played")
 	DirAccess.remove_absolute(outside)
 	stop()
+
+
+func test_bones_and_poses_of_an_avatar() -> void:
+	start({"main/me": """
+local head = self.bones.Head
+function on_key(key)
+	if key == "A" then head.rotation = {10, 20, 0} end
+	if key == "B" then head.rotation.y = head.rotation.y + 5 end
+	if key == "C" then self.bones.LeftUpperArm.rotation = {x = 0, y = 0, z = 30} end
+	if key == "D" then head.rotation = nil end
+	if key == "W" then self:play("builtin:poses/wave.vrma") end
+	if key == "Q" then self:stop() end
+	if key == "S" then self.pose = "builtin:poses/sit.vrma" end
+	if key == "N" then self.pose = "" end
+end
+""", "main/box": """
+function on_key(key)
+	if key == "E" then object("me").bones.Tail.rotation = {0, 0, 0} end
+end
+""", "main/title": "function on_key(key) if key == 'F' then object('me').bones.Head.position = {1, 2, 3} end end",
+	"main/snow": "function on_key(key) if key == 'G' then object('me'):play('../far.vrma') end end",
+	"main/ball": "function on_key(key) if key == 'H' then print(object('timer').bones) end end",
+	})
+	var before := model.to_text()
+	tick()
+	var me: SceneObject = live.stage.runtimes["main"].objects["me"]
+	var poses := (me.content as SceneAvatar).poses
+	press("A")
+	press("B")
+	check_eq(me.data.get("bone:Head"), [10.0, 25.0, 0.0], "a bone")
+	press("C")
+	check_eq(me.data.get("bone:LeftUpperArm"), [0.0, 0.0, 30.0], "another one")
+	model.scenes.set_object_value("main", "me", "strength", 0.5)
+	use()
+	tick()
+	check_eq(me.data.get("bone:Head"), [10.0, 25.0, 0.0], "an edit of the project changes nothing")
+	press("D")
+	check(not me.data.has("bone:Head"), "taken back")
+	press("W")
+	check(poses.is_playing_once(), "waves")
+	press("Q")
+	check(not poses.is_playing_once(), "stopped")
+	press("S")
+	check_eq(me.data["pose"], "res://assets/poses/sit.vrma", "sits")
+	press("N")
+	check_eq(me.data["pose"], "", "stands")
+	check(not host.is_stopped("main", "me"), "no mistakes")
+	for bad: Array in [
+		["E", "box", "no bone 'Tail'"], ["F", "title", "only 'rotation'"],
+		["G", "snow", "in the folder of the project"], ["H", "ball", "no field 'bones'"],
+	]:
+		press(bad[0])
+		check(host.is_stopped("main", bad[1]), "%s is stopped" % bad[1])
+		check(bad[2] in host.entries[-1].text, "%s: %s" % [bad[1], host.entries[-1].text])
+	model.undo()
+	check_eq(model.to_text(), before, "the file is the same")
+	stop()
