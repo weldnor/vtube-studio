@@ -1,6 +1,6 @@
 class_name BottomPanel
 extends VBoxContainer
-## Tabs under the scene. A click on a tab opens it, another one leaves only the line of tabs. Knows
+## Tabs under the graph, the scene and the events. A click on a tab opens it, another one leaves only the line of tabs. Knows
 ## nothing about what is in the tabs.
 
 ## The user has opened or closed a tab or changed the height, see `state`.
@@ -22,6 +22,7 @@ var _space := Control.new()
 var _content := MarginContainer.new()
 var _tabs: Dictionary = {}  # title -> Control
 var _last := ""  # the tab that was open last
+var _unavailable: Array[String] = []
 var _is_open := false
 var _height := HEIGHT  # as the user wants it, a low window may show less
 var _is_dragging := false
@@ -93,7 +94,22 @@ func add_tab(title: String, content: Control) -> void:
 
 
 func is_open(title: String) -> bool:
-	return _is_open and _last == title
+	return _is_open and _last == title and title not in _unavailable
+
+
+## Hides a tab that has nothing to do with what is above. When it comes back, it is as it was.
+func set_available(title: String, is_available: bool) -> void:
+	_unavailable.erase(title)
+	if not is_available:
+		_unavailable.append(title)
+	_show()
+
+
+## A number next to the title, for what is new there. Nothing for 0.
+func show_count(title: String, count: int) -> void:
+	var button: Button = buttons[title]
+	button.text = title if count == 0 else "%s (%s)" % [title, "99+" if count > 99 else str(count)]
+	button.add_theme_color_override("font_color", AppTheme.TEXT_DIM if count == 0 else AppTheme.ERROR_LINE)
 
 
 func open(title: String) -> void:
@@ -123,10 +139,11 @@ func restore(saved: Dictionary) -> void:
 
 
 func _on_arrow() -> void:
-	if _is_open:
+	var titles := _tabs.keys().filter(func(title: String) -> bool: return title not in _unavailable)
+	if is_open(_last):
 		collapse()
-	elif not _tabs.is_empty():
-		open(_last if _last != "" else _tabs.keys()[0])
+	elif not titles.is_empty():
+		open(_last if _last in titles else titles[0])
 	state_changed.emit()
 
 
@@ -134,11 +151,13 @@ func _show() -> void:
 	for title: String in _tabs:
 		(_tabs[title] as Control).visible = is_open(title)
 		(buttons[title] as Button).set_pressed_no_signal(is_open(title))
-	_content.visible = _is_open
-	edge.mouse_filter = Control.MOUSE_FILTER_STOP if _is_open else Control.MOUSE_FILTER_IGNORE
-	edge.visible = _is_open
-	arrow.icon = _down if _is_open else _up
-	arrow.tooltip_text = "Collapse panel" if _is_open else "Expand panel"
+		(buttons[title] as Button).visible = title not in _unavailable
+	var is_shown := is_open(_last)
+	_content.visible = is_shown
+	edge.mouse_filter = Control.MOUSE_FILTER_STOP if is_shown else Control.MOUSE_FILTER_IGNORE
+	edge.visible = is_shown
+	arrow.icon = _down if is_shown else _up
+	arrow.tooltip_text = "Collapse panel" if is_shown else "Expand panel"
 	_fit()
 
 

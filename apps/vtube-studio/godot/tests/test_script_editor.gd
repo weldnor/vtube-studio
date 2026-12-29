@@ -325,14 +325,24 @@ func test_the_log() -> void:
 	await give("", "party.lua", "print('hello')\nfunction start()\n  node('blur').raduis = 1\nend\n")
 	scene.edit.select("tree")
 	scene.show_script()
-	await until(func() -> bool: return code.log_list.item_count == 2)
-	check_eq(code.log_list.item_count, 2, "print and a mistake")
-	check("party.lua:1" in code.log_list.get_item_text(0), "place of print")
-	check("party.lua:3" in code.log_list.get_item_text(1), "place of the mistake")
+	var editor := app.editor
+	var is_script := func(entry: AppLog.Entry) -> bool: return entry.source == "Script"
+	var log := func() -> Array: return editor.app_log.entries.filter(is_script)
+	await until(func() -> bool: return log.call().size() == 2)
+	check_eq(editor.bottom.buttons["Log"].text, "Log (1)", "a new error")
+	editor.bottom.buttons["Log"].pressed.emit()
+	await until(func() -> bool: return editor.log_panel.list.item_count >= 2)
+	await frames()
+	check_eq(editor.bottom.buttons["Log"].text, "Log", "seen")
+	editor.log_panel.search.text = "party.lua"
+	editor.log_panel.refresh()
+	check_eq(editor.log_panel.list.item_count, 2, "print and a mistake")
+	check("party.lua:1" in editor.log_panel.list.get_item_text(0), "place of print")
+	check("party.lua:3" in editor.log_panel.list.get_item_text(1), "place of the mistake")
 	check_eq(
 		scene.panel.settings_script.icon, scene.panel.get("_stopped_icon"), "the icon is red"
 	)
-	code.log_list.item_clicked.emit(1, Vector2.ZERO, MOUSE_BUTTON_LEFT)
+	editor.log_panel.list.item_clicked.emit(1, Vector2.ZERO, MOUSE_BUTTON_LEFT)
 	await frames()
 	check_eq(scene.edit.selected, "", "the owner is selected")
 	var edit := code.current().code
@@ -341,16 +351,16 @@ func test_the_log() -> void:
 	check_eq(edit.get_line_background_color(2), AppTheme.CODE_ERROR, "and marked")
 	check_eq(edit.get_line_background_color(1).a, 0.0, "only this line")
 	code.reset_button.pressed.emit()
-	await until(func() -> bool: return code.log_list.item_count == 4)
-	check_eq(code.log_list.item_count, 4, "started again")
+	await until(func() -> bool: return code.get('_scripts').entries.size() == 4)
+	check_eq(log.call().size(), 4, "started again")
 	edit.text = "print('good')"
 	code.save()
-	await until(func() -> bool: return code.log_list.item_count == 5)
+	await until(func() -> bool: return code.get('_scripts').entries.size() == 5)
 	check_eq(edit.get_line_background_color(0).a, 0.0, "no mark")
 	check_eq(scene.panel.settings_script.icon, scene.panel.get("_script_icon"), "the usual icon")
-	code.clear_button.pressed.emit()
+	editor.log_panel.clear_button.pressed.emit()
 	await frames()
-	check_eq(code.log_list.item_count, 0, "clear")
+	check_eq(editor.log_panel.list.item_count, 0, "clear")
 	stop()
 
 

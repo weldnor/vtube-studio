@@ -9,7 +9,7 @@ It is assigned to an object or to a scene, and `self` in it means that object or
 1. On the "Scene" tab, select an object or "Scene settings" and press "New script" in the "Script" field. The file appears in the `scripts` folder,
    and the "Script" view with the code opens instead of the scene.
 2. Change the code and press "Save script" or `Ctrl+S`. Until you save, the edits do not go on the air. "Save" in the header saves the project and all scripts.
-3. Errors and the output of `print` are in "Script log" under the code, a click on an entry opens its line. A stopped script has a red icon in the tree.
+3. Errors and the output of `print` are in the [log](editor.md#log) under the code, a click on an entry opens its line. A stopped script has a red icon in the tree.
 
 You can also write in your own editor ("Open externally"): a saved file is applied by itself in 1–2 seconds.
 

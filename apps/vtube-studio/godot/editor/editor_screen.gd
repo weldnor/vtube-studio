@@ -15,6 +15,7 @@ const MIN_SIDE_WIDTH := 340  # in a small window
 const MAX_TITLE := 32  # letters
 ## The header is full at the smallest window: a wider gap would push the last buttons out.
 const HEADER_GAP := 7
+const LOG := "Log"
 const EXPORT_PROJECT := "Export project..."
 ## What stops working without the result of an analysis.
 const ANALYSES: Dictionary = {
@@ -49,6 +50,10 @@ var notice := NoticeCard.new("", "Show")
 var eyedropper := Eyedropper.new()
 var actions: EditorActions
 var palette: CommandPalette
+var app_log := AppLog.new()
+var log_panel := LogPanel.new(app_log)
+## With the tabs "Assets", only for the scene, and "Log".
+var bottom: BottomPanel
 var import_card := ImportCard.new()
 ## The buttons of the sound nodes.
 var sounds := SoundNodes.new(graph, model)
@@ -57,6 +62,8 @@ var sounds := SoundNodes.new(graph, model)
 var pointer: Callable = graph.get_local_mouse_position
 
 var _session: Session
+var _log_sources: LogSources
+var _seen_errors := 0  # of the log, that were there while it was open
 ## The name of the project, with a menu.
 var project_menu := MenuButton.new()
 ## A dot after the name of the project.
@@ -109,7 +116,18 @@ func _init(session: Session) -> void:
 	tabs.add_child(scene)
 	tabs.add_child(events)
 	tabs.add_child(import_card)
-	split.add_child(tabs)
+	# The panel of the scene editor serves all tabs here.
+	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tabs.clip_contents = true
+	bottom = scene.bottom
+	bottom.get_parent().remove_child(bottom)
+	bottom.add_tab(LOG, log_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 0)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_child(tabs)
+	column.add_child(bottom)
+	split.add_child(column)
 	split.add_child(_create_side())
 	split.split_offset = MIN_SIDE_WIDTH - SIDE_WIDTH  # as much wider, if there is room
 	show_tab(Tab.PIPELINE)
@@ -124,6 +142,7 @@ func _ready() -> void:
 	sounds.start(live_show.sound, live_show.voice)
 	sounds.files_added.connect(func(items: Array[ProjectFiles.Item]) -> void: _dropped = items)
 	sounds.recorded.connect(func(path: String) -> void: captures.show_captured(path, ""))
+	_log_sources = LogSources.new(app_log, self, _session)
 	model.opened.connect(live_show.clear)  # also when it is the same file again
 	model.opened.connect(scene.code.clear)
 	scene.code.unsaved_changed.connect(_show_state)
@@ -208,6 +227,7 @@ func open_project(path: String) -> PackedStringArray:
 
 func show_tab(tab: Tab) -> void:
 	graph.visible = tab == Tab.PIPELINE
+	bottom.set_available("Assets", tab == Tab.SCENE)
 	scene.visible = tab == Tab.SCENE
 	events.visible = tab == Tab.EVENTS
 	_pipeline.visible = tab == Tab.PIPELINE
@@ -416,6 +436,9 @@ func _on_file_replaced(path: String) -> void:
 
 
 func _process(_delta: float) -> void:
+	if log_panel.is_visible_in_tree() or app_log.error_count < _seen_errors:
+		_seen_errors = app_log.error_count
+	bottom.show_count(LOG, app_log.error_count - _seen_errors)
 	if model.files.is_busy():
 		import_card.show_status(model.files.status())
 	if _session.is_recording():
@@ -619,9 +642,7 @@ func _show_note() -> void:
 		notice.show_notice("Some events don't work", "\n".join(lines), _short(lines))
 		notice.show_action("Show the event")
 		var event: String = problems[0].event
-		_show_problem = func() -> void:
-			show_tab(Tab.EVENTS)
-			events.select(event)
+		_show_problem = show_event.bind(event)
 
 
 func _show_broken() -> void:
@@ -665,6 +686,30 @@ static func _short(lines: PackedStringArray) -> String:
 		return ""
 	var result := NoticeCard.beginning(lines[0])
 	return result if lines.size() == 1 else "%s\nAnd %d more." % [result, lines.size() - 1]
+
+
+func show_log() -> void:
+	bottom.open(LOG)
+	bottom.state_changed.emit()
+
+
+func show_event(id: String) -> void:
+	show_tab(Tab.EVENTS)
+	events.select(id)
+
+
+## Opens the first node of the type.
+func show_node_of(type: String) -> void:
+	show_node(_node_of(type))
+
+
+## Opens the code of the script. The owner is a hint, as in `SceneEdit.select_script`.
+func show_script_line(path: String, of_scene: String, object: String, line: int) -> void:
+	if scene.edit.select_script(path, of_scene, object):
+		show_tab(Tab.SCENE)
+		scene.show_script()
+		scene.code.refresh()
+		scene.code.go_to(line)
 
 
 ## Opens the graph with the node in the middle.

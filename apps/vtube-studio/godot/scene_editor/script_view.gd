@@ -39,8 +39,6 @@ var empty := VBoxContainer.new()
 var new_button := Button.new()
 var choose_button := Button.new()
 var reset_button := Button.new()
-var clear_button := Button.new()
-var log_list := ItemList.new()
 ## Path -> Doc: every file that was open, so that nothing typed is lost.
 var docs: Dictionary = {}
 
@@ -67,9 +65,7 @@ func _init(edit: SceneEdit, scripts: ScriptHost) -> void:
 	_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(_area)
 	_create_empty()
-	_create_log()
 	scripts.files.changed.connect(_on_file_changed)
-	scripts.log_changed.connect(func() -> void: _is_log_old = true)
 	scripts.state_changed.connect(_mark_errors)
 
 
@@ -214,12 +210,6 @@ func keep_mine() -> void:
 		_show_bar()
 
 
-func _process(_delta: float) -> void:
-	if _is_log_old and is_visible_in_tree():
-		_is_log_old = false
-		_show_log()
-
-
 func _save(doc: Doc) -> String:
 	var error := ""
 	if doc.is_conflict:
@@ -343,27 +333,6 @@ func _mark_errors() -> void:
 			)
 
 
-func _show_log() -> void:
-	log_list.clear()
-	for entry in _scripts.entries:
-		var text := entry.text.replace("\n", " ")
-		var index := log_list.add_item("%s   %s   %s" % [entry.time, entry.place(), text])
-		log_list.set_item_metadata(index, entry)
-		log_list.set_item_tooltip(index, entry.text)
-		if entry.is_error:
-			log_list.set_item_custom_fg_color(index, AppTheme.ERROR_LINE)
-	if log_list.item_count > 0:
-		log_list.ensure_current_is_visible.call_deferred()
-		log_list.get_v_scroll_bar().set_deferred("value", log_list.get_v_scroll_bar().max_value + 1e4)
-
-
-func _on_entry(index: int, _at: Vector2, _button: int) -> void:
-	var entry: ScriptHost.Entry = log_list.get_item_metadata(index)
-	if _edit.select_script(entry.path, entry.scene, entry.object):
-		refresh()
-		go_to(entry.line)
-
-
 func _on_code_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo or not key.is_command_or_control_pressed():
@@ -432,6 +401,10 @@ func _create_bar() -> void:
 	_users.mouse_filter = Control.MOUSE_FILTER_PASS
 	_users.tooltip_text = "All of them get the changes of this file"
 	bar.add_child(_users)
+	reset_button.text = "Reset"
+	reset_button.tooltip_text = "Take back everything that events and scripts have changed, and start the scripts again"
+	reset_button.pressed.connect(reset_requested.emit)
+	bar.add_child(reset_button)
 	open_button.text = "Open externally"
 	open_button.tooltip_text = "Open the file in the program that the system uses for it"
 	open_button.pressed.connect(func() -> void: OS.shell_open(current().path))
@@ -499,34 +472,6 @@ func _create_empty() -> void:
 	buttons.add_child(choose_button)
 	empty.add_child(buttons)
 	_area.add_child(empty)
-
-
-func _create_log() -> void:
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", AppTheme.box(AppTheme.PANEL_DARK, 0, 12, 7))
-	var column := VBoxContainer.new()
-	var line := HBoxContainer.new()
-	var title := AppTheme.label("Script log", 13, 600)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(title)
-	reset_button.text = "Reset"
-	reset_button.tooltip_text = "Take back everything that events and scripts have changed, and start the scripts again"
-	reset_button.pressed.connect(reset_requested.emit)
-	line.add_child(reset_button)
-	clear_button.text = "Clear"
-	clear_button.tooltip_text = "Empty the log"
-	clear_button.pressed.connect(_scripts.clear_log)
-	line.add_child(clear_button)
-	column.add_child(line)
-	log_list.custom_minimum_size.y = LOG_HEIGHT
-	log_list.allow_search = false  # letters are shortcuts
-	log_list.add_theme_font_override("font", AppTheme.code_font())
-	log_list.add_theme_font_size_override("font_size", 13)
-	log_list.add_theme_constant_override("v_separation", 2)
-	log_list.item_clicked.connect(_on_entry)
-	column.add_child(log_list)
-	panel.add_child(column)
-	add_child(panel)
 
 
 ## Makes a file for what is selected and opens it.
