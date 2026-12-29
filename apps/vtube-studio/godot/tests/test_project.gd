@@ -490,11 +490,12 @@ func load_scenes(scenes: Array, has_mask := false, path := "res://t.vtube") -> D
 
 
 func test_defaults_of_scenes_are_valid() -> void:
-	check_eq(SceneRegistry.TYPES.size(), 11, "types")
+	check_eq(SceneRegistry.TYPES.size(), 12, "types")
 	for type: String in SceneRegistry.TYPES:
 		var fields := SceneRegistry.fields(type)
 		for key: String in fields:
-			if key != type or type not in ["model", "image"]:  # a file has to be chosen
+			var is_file: bool = fields[key]["kind"] in ["model", "image", "sound"] and type != "particles"
+			if not is_file:  # a file has to be chosen
 				var error := ParamSpec.check(fields[key], fields[key]["default"])
 				check_eq(error, "", "default of %s.%s" % [type, key])
 	check_errors(load_scenes([SceneRegistry.new_scene("main", "New")], true), [])

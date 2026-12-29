@@ -33,6 +33,8 @@ var microphone := Microphone.new()
 var voice := VoiceLink.new()
 ## The sound nodes. They work only while the sound goes somewhere.
 var sound := AudioGraphRunner.new()
+## The "sound" objects of the scenes. They play into the "Sounds" node.
+var sounds: SceneSounds
 ## Why the sound nodes do not work, for the user.
 var sound_error := ""
 
@@ -41,6 +43,7 @@ var _ticked_at := 0.0
 var _load_errors: PackedStringArray = []  # those that were told
 var _sounding: Project  # the project that `sound` got, before the links
 var _linked := {}  # node id -> values of its links that `sound` got
+var _is_heard := false  # there is a "Sounds" node that somebody gets
 var _is_held := false  # errors in the project hold the last picture
 
 
@@ -50,6 +53,9 @@ func _init(session: Session) -> void:
 	commands = Commands.new(session.live.stage)
 	events = EventHost.new(commands, tracking)
 	scripts = ScriptHost.new(commands, session.live.stage, tracking)
+	sounds = SceneSounds.new(commands)
+	events.sounds = sounds
+	scripts.sounds = sounds
 	hotkeys.state_changed.connect(_on_hotkeys_state)
 	sound.microphone = microphone
 	sound.changer = voice
@@ -117,6 +123,7 @@ func clear() -> void:
 	links.clear()
 	events.clear()
 	scripts.clear()
+	sounds.clear()
 	commands.clear()
 	hotkeys.set_keys([])
 	_is_held = false
@@ -127,15 +134,18 @@ func reset() -> void:
 	sound.stop_sounds()
 	events.reset()
 	scripts.reset()
+	sounds.reset()
 
 
 func tick() -> void:
 	if commands.base == null:
 		return
+	var step := clampf(_now() - _ticked_at, 0.0, 1.0) if _ticked_at > 0.0 else 0.0
 	_ticked_at = _now()
 	_listen()
 	tracking.advance(_ticked_at)
 	_session.set_extra_analyses(_extra_analyses())
+	sounds.advance(step)
 	if _is_held:
 		run_sound()  # the sound goes on, and its output may be turned off
 		return
@@ -143,10 +153,12 @@ func tick() -> void:
 	links.tick(commands)
 	events.tick(_ticked_at, signals)
 	scripts.tick(_ticked_at, signals)
+	sounds.follow()
 	for error in commands.flush(_show):
 		printerr("events: ", error)
 		events.note("Error", error)
 	run_sound()
+	_tell_about_sounds()
 	_tell_load_errors()
 
 
@@ -171,6 +183,18 @@ func run_sound() -> void:
 		_set_sound_error(sound.apply(project if linked.is_empty() else project.changed(linked)))
 		_ask_for_voice(project)
 	sound.set_running(is_sent, is_monitored)
+	_is_heard = sound.play_scenes(sounds.voices())
+
+
+func _tell_about_sounds() -> void:
+	var errors := sounds.take_errors()
+	if sounds.take_asked():
+		var error := commands.note_sound(_is_heard)
+		if error != "":
+			errors.append(error)
+	for error in errors:
+		printerr("sound: ", error)
+		events.note("Error", error)
 
 
 func _ask_for_voice(project: Project) -> void:
@@ -341,6 +365,7 @@ func _rebase(project: Project) -> void:
 	commands.rebase(project)
 	events.set_events(project.events)
 	scripts.set_project(project)
+	sounds.set_project(project)
 	hotkeys.set_keys(events.global_keys())
 
 

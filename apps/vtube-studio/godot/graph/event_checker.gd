@@ -137,6 +137,8 @@ func _read_fields(source: Dictionary, fields: Dictionary, target: Dictionary) ->
 					error = "there is no scene '%s'" % value
 			"object", "camera":
 				error = _check_object(source.get("scene"), value, spec["kind"] == "camera")
+				if error == "" and is_same(source.get("type"), "scene_sound"):
+					error = _check_sound(source.get("scene"), value)
 			"clip":
 				error = _check_clip(source, value)
 			"node":
@@ -184,6 +186,12 @@ func _check_object(scene: Variant, id: Variant, is_camera: bool) -> String:
 		return "there is no object '%s' in scene '%s'" % [id, scene]
 	if is_camera and object["type"] != "camera":
 		return "object '%s' in scene '%s' is not a camera" % [id, scene]
+	return ""
+
+
+func _check_sound(scene: Variant, id: Variant) -> String:
+	if _find_object(scene, id).get("type", SceneSounds.TYPE) != SceneSounds.TYPE:
+		return "object '%s' in scene '%s' is not a sound" % [id, scene]
 	return ""
 
 

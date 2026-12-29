@@ -77,7 +77,10 @@ func test_a_sound() -> void:
 	panel.filters["sound"].pressed.emit()
 	check_eq(own(), ["assets/bell.wav"], "the filter")
 	panel.select("assets/bell.wav")
-	check(panel.add_button.disabled, "it cannot be added to a scene")
+	panel.add_button.pressed.emit()
+	await frames(4)
+	var added := model.scenes.object(editor.edit.scene, editor.edit.selected)
+	check_eq([added.get("type"), added.get("file")], ["sound", "assets/bell.wav"], "an object of the scene")
 	close()
 
 

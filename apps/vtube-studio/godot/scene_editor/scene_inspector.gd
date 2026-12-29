@@ -15,6 +15,7 @@ const SUBTITLES: Dictionary = {
 	"text": "Text over the frame",
 	"timer": "Timer. It has no picture: it sends the signal “timeout” to the scripts that are "
 		+ "connected to it.",
+	"sound": "Sound. It plays while the scene is on the air, into the “Sounds” node of the pipeline.",
 }
 const BACKGROUND_NOTE := (
 	"Fills the frame behind all objects, from any camera. The video includes you: if you move "
@@ -28,6 +29,9 @@ const NO_CAMERA_NOTE := (
 const VIDEO_NOTE := (
 	"The background of this scene is the video, so you are seen next to the character. Choose a "
 	+ "color in the settings of the scene to hide yourself."
+)
+const NO_SOUNDS_NOTE := (
+	"Nobody hears it yet: add a “Sounds” node on Pipeline and link it to “Voice output”."
 )
 const AMBIENT_NOTE := "Lights the models. The video keeps its own colors."
 const CAMERA_TIME_NOTE := (
@@ -176,6 +180,8 @@ func show_avatar() -> void:
 	if is_avatar and _tracking.voice_error != "":
 		if _edit.model.scenes.object_value(_edit.scene, _edit.selected, "mouth") != "camera":
 			warnings.append(_tracking.voice_error)
+	if _edit.type() == "sound" and not _has_node("AudioSounds"):
+		warnings.append(NO_SOUNDS_NOTE)
 	avatar_warning.text = "\n".join(warnings)
 	avatar_warning.visible = not warnings.is_empty()
 	var lines: PackedStringArray = []
@@ -195,8 +201,12 @@ func show_avatar() -> void:
 
 
 func _has_camera() -> bool:
+	return _has_node("CameraSource")
+
+
+func _has_node(type: String) -> bool:
 	return Array(_edit.model.node_ids()).any(
-		func(id: String) -> bool: return _edit.model.node_type(id) == "CameraSource"
+		func(id: String) -> bool: return _edit.model.node_type(id) == type
 	)
 
 

@@ -3,6 +3,8 @@ extends TestCase
 
 const TREE := "builtin:models/christmas_tree.glb"
 
+const Files := preload("res://tests/test_project_files.gd")
+
 var model := ProjectModel.new()
 var editor: SceneEditor
 var screen := SubViewport.new()
@@ -422,6 +424,7 @@ func test_inspector_of_every_type() -> void:
 	var objects := {
 		"model": "tree", "light": "lamp", "camera": "side", "webcam": "you", "head": "head", "text": "title",
 		"particles": "snow", "timer": model.scenes.add_object("main", "timer"),
+		"sound": model.scenes.add_object("main", "sound"),
 	}
 	var file := OS.get_cache_dir().path_join("vtube-inspector-%d.png" % OS.get_process_id())
 	Image.create_empty(8, 4, false, Image.FORMAT_RGB8).save_png(file)
@@ -442,6 +445,25 @@ func test_inspector_of_every_type() -> void:
 			check(control.get_child(-1) is not Label, "%s.%s has a control" % [type, field])
 		check_eq(editor.inspector.show_camera.is_visible_in_tree(), type == "camera", "camera buttons")
 	DirAccess.remove_absolute(file)
+	close()
+
+
+func test_a_sound_object() -> void:
+	await open()
+	editor.edit.add("sound")
+	await frames()
+	check_eq(model.errors, PackedStringArray(), "without a file it is silent, not wrong")
+	check(not editor.runtime.objects.has("sound"), "nothing in the view")
+	check("Sounds" in editor.inspector.avatar_warning.text, "nobody hears it")
+	model.add_node("AudioSounds", Vector2.ZERO)
+	editor.inspector.refresh()
+	check(not editor.inspector.avatar_warning.visible, "now somebody may")
+	var path := Files.tone(OS.get_cache_dir().path_join("vtube-object-%d.wav" % OS.get_process_id()))
+	model.scenes.set_object_value("main", "sound", "file", path)
+	check_eq(model.errors, PackedStringArray(), "a file")
+	DirAccess.remove_absolute(path)
+	model.scenes.set_object_value("main", "sound", "volume", -3)
+	check("was not found" in "".join(model.errors), "a missing file: %s" % model.errors)
 	close()
 
 

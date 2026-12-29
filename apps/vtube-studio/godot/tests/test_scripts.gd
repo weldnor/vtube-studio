@@ -577,7 +577,7 @@ func test_removed_scripts_take_their_changes_along() -> void:
 func test_examples_of_the_docs() -> void:
 	var page := ProjectSettings.globalize_path("res://").path_join("../../../docs/scripts.md")
 	var parts := FileAccess.get_file_as_string(page).replace("\r\n", "\n").split("```lua\n")
-	check_eq(parts.size(), 6, "five examples")
+	check_eq(parts.size(), 8, "seven examples")
 	var examples: Array = Array(parts).slice(1).map(
 		func(part: String) -> String: return part.get_slice("```", 0)
 	)
@@ -614,6 +614,20 @@ func test_examples_of_the_docs() -> void:
 	check(field("box", "energy") != 1.0, "the timer works")
 	check(field("ball", "energy") != brightness, "the other object hears it")
 	check_eq(texts(), [], "log of the timer")
+	stop()
+
+	# The sounds. The file is not there, so only the volume is seen.
+	model = ProjectModel.new()
+	live = LiveGraph.new()
+	start({"main": examples[5], "main/box": examples[6]})
+	for id: String in ["music", "intro"]:
+		model.scenes.add_object("main", "sound", {}, id)
+	use()
+	host.reset()
+	host.clear_log()
+	tick(20)
+	check(commands.value(["object", "main", "music", "volume"]) < -3.0, "the music gets quieter")
+	check_eq(texts(), [], "log of the sounds")
 	stop()
 
 
@@ -906,3 +920,66 @@ end
 	check_eq(heard.size(), 2, "nothing more is played")
 	DirAccess.remove_absolute(outside)
 	stop()
+
+
+func test_a_sound_object() -> void:
+	var path := preload("res://tests/test_project_files.gd").tone(
+		OS.get_cache_dir().path_join("vtube-scripts-%d.wav" % OS.get_process_id()), 0.5
+	)
+	start({"main": """
+local bell = object("bell")
+function start() object("quiet"):stop() end
+bell:connect("finished", function() print("finished") end)
+function on_key(key)
+	if key == "A" then bell:play() end
+	if key == "B" then bell:stop() end
+	if key == "C" then bell.loop = true bell.volume = -6 bell:play() end
+	if key == "D" then print(bell:is_playing(), object("quiet"):is_playing()) end
+	if key == "E" then object("empty"):play() end
+end
+"""})
+	var add := func(id: String, values: Dictionary) -> void:
+		model.scenes.add_object("main", "sound", values, id)
+	add.call("bell", {"file": path, "autostart": false, "fade_in": 0.1, "fade_out": 0.1})
+	add.call("quiet", {"file": path, "loop": true, "fade_out": 0.0})
+	add.call("empty", {})
+	use()
+	host.sounds.set_project(model.working)
+	host.reset()
+	host.sounds.reset()
+	host.clear_log()
+	var step := func(count := 1) -> void:
+		for i in count:
+			host.sounds.advance(0.05)
+			tick()
+	var key := func(name: String) -> void:
+		host.press_key(name)
+		step.call()
+	step.call(2)
+	key.call("D")
+	check_eq(texts(), ["false\tfalse"], "start() can stop a sound that plays by itself")
+	host.clear_log()
+	key.call("A")
+	check_eq(host.sounds.voices().size(), 1, "one plays")
+	var voice := host.sounds.voices()[0]
+	check_eq(voice.gain, 0.0, "from silence")
+	step.call(2)
+	check_eq(voice.gain, 1.0, "faded in")
+	step.call(9)
+	check_eq(texts(), ["finished"], "the end")
+	check(voice.is_over and host.sounds.voices().is_empty(), "nothing plays")
+	host.clear_log()
+	key.call("C")
+	step.call(30)
+	voice = host.sounds.voices()[0]
+	check(texts().is_empty() and voice.place < 0.5, "a loop has no end")
+	check_eq(voice.volume_db, -6.0, "the volume of the script")
+	key.call("B")
+	check(voice.is_ending and not host.sounds.is_playing("main", "bell"), "stopped")
+	check_eq(host.sounds.voices().size(), 1, "it fades out")
+	step.call(3)
+	check(host.sounds.voices().is_empty(), "silence")
+	key.call("E")
+	check("has no file" in "".join(texts()), "a mistake: %s" % [texts()])
+	stop()
+	DirAccess.remove_absolute(path)

@@ -29,10 +29,14 @@ class State:
 	# The cause goes on now, for expressions, gestures and the face.
 	var is_on := false
 	var above_since := INF
+	var sounds: Array = []  # [scene, object] of the sounds that end with the event
 
 
 ## The last events that worked, the newest first: {"time", "event", "title", "text"}.
 var recent: Array[Dictionary] = []
+
+## The "sound" objects, the same for all who use them.
+var sounds: SceneSounds
 
 var _commands: Commands
 var _tracking: Tracking
@@ -49,6 +53,7 @@ var _was_face_seen := false
 func _init(commands: Commands, tracking: Tracking) -> void:
 	_commands = commands
 	_tracking = tracking
+	sounds = SceneSounds.new(commands)
 
 
 ## Events that did not change go on.
@@ -175,6 +180,7 @@ func reset() -> void:
 		state.ends_at = INF
 		state.stopped = ""
 		state.fires.clear()
+		state.sounds.clear()
 	_commands.reset()
 
 
@@ -219,6 +225,7 @@ func start(state: State, depth := 0, is_test := false) -> void:
 		_remember(event, "Turned off")
 		return
 	state.is_active = true
+	state.sounds.clear()
 	state.ends_at = _now + event["time"] if event["mode"] == "timed" else INF
 	var errors: PackedStringArray = []
 	for action: Dictionary in event["actions"]:
@@ -252,6 +259,13 @@ func _act(state: State, action: Dictionary, depth: int) -> String:
 			return _commands.set_muted(source, action["node"], action["muted"])
 		"sound":
 			return _commands.play_sound(action["file"], action["volume"])
+		"scene_sound":
+			if action["do"] == "stop":
+				sounds.stop(action["scene"], action["object"])
+				return ""
+			if state.event["mode"] != "once":
+				state.sounds.append([action["scene"], action["object"]])
+			return sounds.play(action["scene"], action["object"])
 		"signal":
 			_commands.send(action["name"], depth + 1)
 	return ""
@@ -266,6 +280,9 @@ func _stop(state: State) -> void:
 func _end(state: State) -> void:
 	state.is_active = false
 	state.ends_at = INF
+	for item: Array in state.sounds:
+		sounds.stop(item[0], item[1])
+	state.sounds.clear()
 	_commands.clear_source(state.source)
 
 

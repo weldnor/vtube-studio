@@ -14,6 +14,7 @@ and the "+" button are at the top left. You can also edit a scene that is not on
 | "Hand" | your palm inside "Webcam", left or right ("Side"); everything inside it moves and turns with the hand and disappears when the hand is not visible, see [Hands](tracking.md#hands). Inside "Avatar" it is the palm of the character |
 | "Particles" | falling copies of a picture: snow, or confetti, leaves or hearts with your own picture. "Area" is the size of the region, a negative speed makes them rise |
 | "Timer" | shows nothing: sends a signal to scripts by time, see [Timers and connected objects](scripts.md#timers-and-connected-objects) |
+| "Sound" | shows nothing: plays a WAV, OGG or MP3 file while the scene is on the air, see [Sounds](#sounds) |
 | Image, "Text" | your own picture ("Import file...") and text over the frame |
 
 - **What covers what** depends on depth: an object farther than "You" is behind you, one closer to the camera is in front of you.
@@ -43,6 +44,20 @@ Limitations:
 - Light changes only the models, the colors of the video stay the same.
 - The mask cuts off thin strands of hair, and on a slow computer it lags behind fast movements. Place objects behind you so that your outline
   crosses them as little as possible: beside the shoulder, not right behind the head.
+
+## Sounds
+
+A "Sound" object gives a scene its own music or noise: a calm track for a break, the crackle of a fireplace. Choose "Add object" → "Sound",
+or drop a sound file on the scene.
+
+- **It is heard** through the "Sounds" node: add it on the "Pipeline" tab, link it to "Voice output", and turn on the virtual microphone or "Monitor",
+  see [Voice](voice.md). The graph decides what happens to the sound next; the scene decides what plays and when.
+- **"Play when the scene is shown"** starts it together with the scene. Without it the sound waits for an [event](events.md) or a [script](scripts.md#sounds).
+- **"Loop"** repeats it. "Volume" is in decibels.
+- **"Fade in"** and **"Fade out"** are how many seconds it takes to come and go. When the scene leaves the air, its sounds fade out and end.
+  When it comes back, they start from the beginning.
+
+A sound has no place in the scene: it is equally loud wherever the camera is.
 
 ## Motion and appearing
 

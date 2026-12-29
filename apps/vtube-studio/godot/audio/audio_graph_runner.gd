@@ -53,7 +53,6 @@ const CLOCK_JUMP_US := 200_000
 ## that would be heard in the speakers, so the buses are removed later.
 const FADE_MS := 120
 const SILENT_DB := -80.0
-const PAST_END := 16  # frames, see `_add_beginning`
 
 const MICROPHONE := "AudioMicrophone"
 const SOUNDS := "AudioSounds"
@@ -124,6 +123,7 @@ class Running:
 class Slot:
 	var bus: String
 	var players: Array[AudioStreamPlayer] = []
+	var voices: Dictionary = {}  # SceneSounds.Voice -> its player, which is in `players` too
 
 	func is_playing() -> bool:
 		return players.any(
@@ -136,6 +136,14 @@ class Slot:
 				player.stop()
 				player.queue_free()
 		players.clear()
+		voices.clear()
+
+	func stop_voice(voice: SceneSounds.Voice) -> void:
+		var player: Variant = voices[voice]
+		voices.erase(voice)
+		if is_instance_valid(player):
+			player.stop()
+			player.queue_free()
 
 
 ## A place where the sound goes, with all of its buses.
@@ -155,7 +163,7 @@ class End:
 class Playing:
 	var path: String
 	var stream: AudioStream  # a copy, the loop is its own
-	var length := 0.0  # in seconds, without what `_add_beginning` adds
+	var length := 0.0  # in seconds, without what `SoundFiles.copy` adds
 	var place := 0.0  # in seconds, to go on in other buses
 	var is_started := false
 	## The user started it, so it is heard also when nothing else runs.
@@ -307,6 +315,29 @@ func play_sound(stream: AudioStream, volume_db: float = 0.0) -> bool:
 		var player := _play(stream, slot)
 		player.volume_db = volume_db
 		player.finished.connect(player.queue_free)
+	AudioServer.unlock()
+	return not slots.is_empty()
+
+
+## Plays what the objects of the scenes play, also into the "Sounds" node. New places join a sound where it
+## is now. Returns false when no such node is heard now.
+func play_scenes(voices: Array[SceneSounds.Voice]) -> bool:
+	var slots := _slots_of_type(SOUNDS)
+	AudioServer.lock()
+	for slot in slots:
+		slot.players = slot.players.filter(is_instance_valid)
+		for voice: SceneSounds.Voice in slot.voices.keys():
+			if voice.is_over:
+				slot.voices.erase(voice)  # its player ends by itself
+			elif voice not in voices:
+				slot.stop_voice(voice)
+		for voice in voices:
+			if not slot.voices.has(voice):
+				var player := _play(voice.stream, slot, voice.place, voice.loudness_db())
+				player.finished.connect(player.queue_free)
+				slot.voices[voice] = player
+			elif is_instance_valid(slot.voices[voice]):
+				slot.voices[voice].volume_db = voice.loudness_db()
 	AudioServer.unlock()
 	return not slots.is_empty()
 
@@ -736,6 +767,10 @@ func _rebuild(end: End) -> void:
 		if slots.size() != count and _files.has(id):
 			for slot: Slot in slots:
 				slot.stop()  # all ways of a file start together again, see `_play_files`
+		elif slots.size() != count:
+			for slot: Slot in slots:
+				for voice: SceneSounds.Voice in slot.voices.keys():
+					slot.stop_voice(voice)  # the same, see `play_scenes`
 		while slots.size() > count:
 			var slot: Slot = slots.pop_back()
 			slot.stop()
@@ -842,9 +877,10 @@ func _keep_awake(bus: String) -> AudioStreamPlayer:
 	return player
 
 
-func _play(stream: AudioStream, slot: Slot, from := 0.0) -> AudioStreamPlayer:
+func _play(stream: AudioStream, slot: Slot, from := 0.0, volume_db := 0.0) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
+	player.volume_db = volume_db
 	player.bus = slot.bus
 	add_child(player)
 	slot.players.append(player)
@@ -876,13 +912,10 @@ func _open_file(node: Project.GraphNodeData, by_button: bool) -> bool:
 		return false
 	var file := Playing.new()
 	file.path = path
-	file.stream = stream.duplicate()
+	file.stream = SoundFiles.copy(stream, _is_loop(node))
 	file.length = stream.get_length()
 	file.by_button = by_button
-	if _is_loop(node) and stream is AudioStreamWAV:
-		_add_beginning(file.stream)
 	_files[node.id] = file
-	_set_loop(node)
 	return true
 
 
@@ -890,27 +923,8 @@ static func _is_loop(node: Project.GraphNodeData) -> bool:
 	return node.params["loop"] or node.params["plays"] == "always"
 
 
-## The mixer reads a few frames past the end of a loop. Here they are its beginning, so nobody hears
-## where it is.
-static func _add_beginning(wav: AudioStreamWAV) -> void:
-	if wav.format in [AudioStreamWAV.FORMAT_8_BITS, AudioStreamWAV.FORMAT_16_BITS]:
-		var bytes := (2 if wav.format == AudioStreamWAV.FORMAT_16_BITS else 1) * (2 if wav.stereo else 1)
-		wav.data = wav.data + wav.data.slice(0, PAST_END * bytes)
-
-
 func _set_loop(node: Project.GraphNodeData) -> void:
-	var stream: AudioStream = _files[node.id].stream
-	var is_loop := _is_loop(node)
-	if stream is AudioStreamWAV:
-		var wav: AudioStreamWAV = stream
-		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD if is_loop else AudioStreamWAV.LOOP_DISABLED
-		wav.loop_begin = 0
-		var end := roundi(_files[node.id].length * wav.mix_rate)
-		if roundi(wav.get_length() * wav.mix_rate) == end:
-			end = maxi(end - PAST_END, 1)  # the loop was turned on while it plays, see `_add_beginning`
-		wav.loop_end = end
-	else:
-		stream.set("loop", is_loop)
+	SoundFiles.set_loop(_files[node.id].stream, _files[node.id].length, _is_loop(node))
 
 
 ## Files that play all the time begin with the first end that gets them.

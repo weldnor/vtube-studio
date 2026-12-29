@@ -29,7 +29,7 @@ Sound has its own kind of port. It links only to other sound ports, not to pictu
 |---|---|
 | "Microphone" | your voice as it is |
 | "Sound file" | plays a WAV, OGG or MP3 file by the button on the node or all the time. Drop a file on the "Pipeline" tab to make this node |
-| "Sounds" | the sounds that events and scripts play |
+| "Sounds" | the sounds that events and scripts play, and the ["Sound" objects](scenes.md#sounds) of the scenes |
 | "Mix" | adds up to four sounds, each with its own volume |
 | "Noise gate" | makes the pauses silent. It learns the noise of the room by itself; "Over noise" is how much louder the voice must be |
 | "Equalizer" | makes six bands louder or quieter, from 32 Hz to 10 kHz |

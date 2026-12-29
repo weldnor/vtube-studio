@@ -284,8 +284,8 @@ func show_stats(stats: Dictionary) -> void:
 	_overlay.text = performance.summary.text
 
 
-## Files from the file manager. They become objects of the scene that is shown, sounds become nodes of the
-## graph.
+## Files from the file manager. They become objects of the scene that is shown; over the graph sounds
+## become its nodes.
 func drop_files(paths: PackedStringArray) -> void:
 	if not is_visible_in_tree():
 		return
@@ -301,7 +301,7 @@ func drop_files(paths: PackedStringArray) -> void:
 	_skipped_files.clear()
 	_skipped_reason = ""
 	for path in paths:
-		if Assets.kind_of(path) in ["", "lut", "sound"]:
+		if Assets.kind_of(path) in ["", "lut"]:
 			_skipped_files.append(path.get_file())
 		else:
 			fits.append(path)
@@ -343,13 +343,9 @@ func _skipped_text() -> String:
 
 func _scene_formats() -> String:
 	var extensions: PackedStringArray = []
-	for kind: String in ["model", "avatar", "image", "script"]:
+	for kind: String in ["model", "avatar", "image", "sound", "script"]:
 		extensions.append_array(PackedStringArray(Assets.extensions_of(kind)))
-	var text := "the format is not supported. A scene takes .%s." % ", .".join(extensions)
-	for file in _skipped_files:
-		if Assets.kind_of(file) == "sound":
-			return text + " Drop sounds on the “Pipeline” tab."
-	return text
+	return "the format is not supported. A scene takes .%s." % ", .".join(extensions)
 
 
 ## "a.glb, b.png and c.png"

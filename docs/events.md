@@ -26,7 +26,7 @@ An event changes the scene by itself when something happens. The "Events" tab re
 | "For a time" | for the given time; a repeat starts the time again |
 | "Toggle" | the first time turns it on, the second time turns it off |
 
-Actions: show or hide an object, play a clip of a model, show a camera or a scene, change the parameters of a node, mute or unmute it, play a sound, send a signal.
+Actions: show or hide an object, play a clip of a model, show a camera or a scene, change the parameters of a node, mute or unmute it, play a sound, play or stop a "Sound" object, send a signal.
 "While on air" limits the event to one scene.
 
 - **Everything is temporary:** events do not change the project file or the `Ctrl+Z` history. If you change the same field yourself, your value stays.
@@ -34,6 +34,8 @@ Actions: show or hide an object, play a clip of a model, show a camera or a scen
   so set a higher threshold for "Open mouth" and choose "While it lasts".
 - **"Play a sound"** plays a WAV, OGG or MP3 file into the "Sounds" node, "Volume" is in decibels. The sound is heard only if the node is linked to "Voice output" and the
   virtual microphone or "Monitor" is on; otherwise "Recent" says so once. See [Voice](voice.md).
+- **"Play or stop a Sound object"** controls a [sound of the scene](scenes.md#sounds) while the scene is on the air. "Play" starts it from the beginning.
+  With "While it lasts", "For a time" and "Toggle" the sound ends together with the event.
 - **The "Recent" list** shows the latest events that fired, and errors. Events that start each other in a circle are turned off; "Reset" turns them on again.
 - **When you delete** an object, a scene or a node, the actions with it are deleted too. The application tells you about it, and `Ctrl+Z` brings everything back together.
 
