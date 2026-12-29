@@ -172,3 +172,31 @@ func test_a_project_in_a_common_folder() -> void:
 	load_project([{"id": "a", "type": "image", "image": "near.png"}], [], "Old")
 	check_eq(paths(ProjectExport.new(model)), ["Old.vtube", "near.png"], "only what it uses")
 	end()
+
+
+func test_sounds_of_events_and_scripts() -> void:
+	begin("Party")
+	Files.tone(help.at("assets/bell.wav"))
+	Files.tone(help.at("assets/spare.wav"))
+	var far := Files.tone(help.outside.path_join("bell.wav"), 0.2)
+	help.text(help.at("assets/hello.ogg"), "x")
+	help.text(help.at("scripts/a.lua"), "sound.play('assets/hello.ogg')\nsound.play('C:/far/x.mp3')")
+	var trigger := {"type": "key", "key": "F9"}
+	load_project([{"id": "a", "type": "text", "script": "scripts/a.lua"}], [
+		{"id": "near", "trigger": trigger, "actions": [{"type": "sound", "file": "assets/bell.wav"}]},
+		{"id": "far", "trigger": {"type": "smile"}, "actions": [{"type": "sound", "file": far}]},
+	], "Party")
+	var plan := ProjectExport.new(model)
+	check_eq(plan.problems.map(str), [], "problems")
+	check_eq(
+		paths(plan), ["Party.vtube", "assets/bell 2.wav", "assets/bell.wav", "assets/hello.ogg", "scripts/a.lua"],
+		"the files"
+	)
+	check_eq(plan.left_out, PackedStringArray(["assets/spare.wav"]), "left out")
+	check_eq(
+		plan.warnings.map(func(w: ProjectExport.Warning) -> String: return w.path), ["C:/far/x.mp3"],
+		"a path in a script"
+	)
+	var texts := plan.entries.map(func(entry: ProjectExport.Entry) -> String: return entry.text)
+	check(texts.any(func(text: String) -> bool: return "assets/bell 2.wav" in text), "the new path")
+	end()

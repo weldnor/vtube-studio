@@ -250,6 +250,8 @@ func _act(state: State, action: Dictionary, depth: int) -> String:
 			return _commands.set_node(source, action["node"], action["values"])
 		"mute":
 			return _commands.set_muted(source, action["node"], action["muted"])
+		"sound":
+			return _commands.play_sound(action["file"], action["volume"])
 		"signal":
 			_commands.send(action["name"], depth + 1)
 	return ""
@@ -315,7 +317,7 @@ func _check_state(state: State) -> void:
 			_set_on(state, _tracking.is_face_found)
 		"face_lost":
 			_set_on(state, _was_face_seen and _now - _face_seen_at >= Tracking.LOST_S)
-		"smile", "mouth", "wink_left", "wink_right", "brows", "gesture":
+		"smile", "mouth", "wink_left", "wink_right", "brows", "voice", "gesture":
 			var level: float = trigger["level"]
 			var current := strength(trigger)
 			if state.is_on:

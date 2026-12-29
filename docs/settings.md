@@ -10,7 +10,7 @@ What belongs to the computer and not to the project is in the "Settings" window:
 | Start outputs when a project opens | turn on the outputs when a project without errors opens |
 | Interface size | the scale of the interface, 100–200 % |
 | Camera on this computer | a camera instead of the one saved in the project; the project does not change |
-| Microphone on this computer | the microphone that moves the character's mouth: the system one, a chosen one or "Off" |
+| Microphone on this computer | the microphone that moves the character's mouth and feeds the "Microphone" node: the system one, a chosen one or "Off". The node has the same list. When its sound leaves the application: [Privacy](voice.md#privacy) |
 | Virtual camera › Device | which virtual camera gets the picture, for example `Unity Video Capture` or `/dev/video10`; empty means the first one found |
 | Let AI assistants edit the project, MCP port, Tracker port, Output port | take effect after a restart; the flags of `vtube` take priority |
 

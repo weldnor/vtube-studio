@@ -7,6 +7,12 @@ extends RefCounted
 ## previous one does, and the saved value lies under all of them. Nothing shows before `flush`, so
 ## everything that one event does comes in one frame.
 
+const NOT_HEARD := (
+	"no sound is heard: link a Sounds node to Voice output, and turn on the virtual microphone or Monitor"
+)
+
+## Plays an `AudioStream` with a volume in dB. Returns false when nobody hears it.
+var sound_out := Callable()
 ## Project that runs without the temporary values, or null.
 var base: Project
 
@@ -20,6 +26,8 @@ var _dirty_scenes := {}
 var _is_graph_dirty := false
 var _effective: Project  # null: compute it again
 var _plays: Array = []
+var _sounds: Array = []  # [stream, volume in dB]
+var _is_silence_told := false  # `NOT_HEARD`, until a sound is heard
 var _signals: Array = []
 
 
@@ -132,6 +140,23 @@ func play(scene: String, object: String, clip: String) -> String:
 	return ""
 
 
+## Plays the sound file once after the next flush, `path` is as in the project.
+func play_sound(path: String, volume: float) -> String:
+	if base == null:
+		return "no project is open"
+	var ready := {}
+	var fields: Dictionary = EventRegistry.ACTIONS["sound"]["fields"]
+	for field: String in fields:
+		var error := _prepare(fields[field], field, path if field == "file" else volume, ready)
+		if error != "":
+			return error
+	var stream := SoundFiles.stream(ready["file"])
+	if stream == null:
+		return "file '%s' %s" % [path, SoundFiles.NOT_READABLE]
+	_sounds.append([stream, ready["volume"]])
+	return ""
+
+
 ## Everybody hears the signal in the next frame. `depth` counts events that started one another.
 ## `data` is for scripts: null, a number, a text, a bool, or lists and dictionaries of them.
 func send(name: String, depth := 0, data: Variant = null) -> void:
@@ -189,6 +214,7 @@ func reset() -> void:
 	for key: Array in _values.keys():
 		_replace(key, [])
 	_plays.clear()
+	_sounds.clear()
 
 
 ## Another project is open, or none.
@@ -202,6 +228,7 @@ func clear() -> void:
 	_is_graph_dirty = false
 	_fresh.clear()
 	_signals.clear()
+	_is_silence_told = false
 	base = null
 	_effective = null
 
@@ -295,6 +322,14 @@ func flush(show: Callable) -> PackedStringArray:
 		var error := _stage.play_once(item[0], item[1], item[2])
 		if error != "":
 			errors.append(error)
+	var sounds := _sounds
+	_sounds = []
+	for item: Array in sounds:
+		if sound_out.is_valid() and sound_out.call(item[0], item[1]):
+			_is_silence_told = false
+		elif not _is_silence_told:
+			_is_silence_told = true
+			errors.append(NOT_HEARD)
 	return errors
 
 

@@ -128,8 +128,31 @@ func setup(tracker_port: int, output_port: int) -> void:
 				push_warning("settings: " + error)  # not worth a window during a call
 	)
 	settings.changed.connect(apply_setting)
+	editor.outputs.audio_delay_chosen.connect(
+		func(delay: float) -> void:
+			var error := settings.set_value("audio_delay", delay)
+			if error != "":
+				Dialogs.show_message(self, error)
+	)
+	editor.captures.sound_toggled.connect(
+		func(on: bool) -> void:
+			var error := settings.set_value("record_sound", on)
+			if error != "":
+				Dialogs.show_message(self, error)
+	)
+	editor.graph.microphone_chosen.connect(
+		func(choice: String) -> void:
+			var error := settings.set_value("microphone", choice)
+			if error != "":
+				editor.graph.set_microphone(settings.get_value("microphone"))
+				Dialogs.show_message(self, error)
+	)
+	session.audio_delay_changed.connect(
+		func() -> void:
+			editor.outputs.show_audio_delay(session.audio_delay, session.measured_delay)
+	)
 	for key: String in [
-		"interface_scale", "camera", "microphone", "virtual_camera", "projects_folder", "captures_folder",
+		"audio_delay", "record_sound", "interface_scale", "camera", "microphone", "virtual_camera", "projects_folder", "captures_folder",
 		"bottom_panel"
 	]:
 		apply_setting(key)
@@ -153,8 +176,14 @@ func apply_setting(key: String) -> void:
 			editor.graph.set_camera_override(value)
 		"microphone":
 			editor.live_show.microphone.choice = value
+			editor.graph.set_microphone(value)
 		"virtual_camera":
 			session.set_virtual_camera(value)
+		"record_sound":
+			session.record_sound = value
+			editor.captures.show_record_sound(value)
+		"audio_delay":
+			session.set_audio_delay(value)
 		"projects_folder":
 			start.show_folder(value)
 		"captures_folder":

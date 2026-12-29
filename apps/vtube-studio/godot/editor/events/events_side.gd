@@ -1,6 +1,6 @@
 class_name EventsSide
 extends VBoxContainer
-## The side panel of the "Events" tab: what the camera sees, the test of the event and what has
+## The side panel of the "Events" tab: what the camera sees and the microphone hears, the test of the event and what has
 ## worked lately.
 
 const NOTHING_YET := "Nothing has started yet."
@@ -81,7 +81,7 @@ func _show_live() -> void:
 	if analysis == "":
 		return
 	var is_face_found := _show.tracking.is_face_found
-	meter.visible = analysis in ["expression", "hands"]
+	meter.visible = analysis in ["expression", "hands", "voice"]
 	if meter.visible:
 		# The file may lack a field, or have a wrong one.
 		var complete := {"type": type}
@@ -92,10 +92,16 @@ func _show_live() -> void:
 			complete[field] = value if is_good else fields[field]["default"]
 		meter.show_strength(_show.events.strength(complete), complete["level"])
 	var note := "Your face is visible." if is_face_found else "No face is visible."
+	var seen := "see your face"
 	if analysis == "hands":
 		note = _hands_note()
+		seen = "see your hands"
+	elif analysis == "voice":
+		var error := _show.tracking.voice_error
+		note = error if error != "" else "Say something: the bar is the loudness of your voice."
+		seen = "hear your voice"
 	if not is_same(_model.events.value(_event, "enabled"), true):
-		note = "Turn the event on to see your %s here." % ("hands" if analysis == "hands" else "face")
+		note = "Turn the event on to %s here." % seen
 	_live_note.text = note
 
 

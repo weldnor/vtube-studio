@@ -6,6 +6,7 @@
 |---|---|---|---|
 | System | 64-bit Windows 10 or 11 | macOS 15 or newer, Apple Silicon only | x86-64, checked on Ubuntu 24.04 |
 | Virtual camera | [OBS Studio](https://obsproject.com/) 28 or newer | OBS Studio 30 or newer | the `v4l2loopback` kernel module |
+| Virtual microphone, only for [your voice in a call](voice.md) | [VB-CABLE](https://vb-audio.com/Cable/) | [BlackHole 2ch](https://existential.audio/blackhole/) | PipeWire or PulseAudio, no driver |
 
 On every system you also need:
 
@@ -63,7 +64,29 @@ If Godot is somewhere else, give its location with `--godot <path>` or in the `G
 
 You can skip this step and try the application with `--dry-run-output`, without a virtual camera.
 
-## 3. Get the code and start
+## 3. Set up the virtual microphone (optional)
+
+Only the "Virtual microphone" output needs it, see [Voice](voice.md). Everything else works without it.
+
+- **Windows:** download VB-CABLE from [vb-audio.com/Cable](https://vb-audio.com/Cable/), extract all the files, run `VBCABLE_Setup_x64.exe`
+  as administrator, install the driver and restart the computer. In Zoom, the microphone is "CABLE Output".
+- **macOS:** install BlackHole 2ch and restart the computer. In Zoom, the microphone is "BlackHole 2ch".
+  ```bash
+  brew install --cask blackhole-2ch
+  ```
+- **Linux:** vtube-studio makes the device itself and removes it on exit. It only needs the tools of the sound system. In Zoom,
+  the microphone is "vtube-studio microphone".
+  ```bash
+  sudo apt install pipewire-bin pulseaudio-utils
+  ```
+
+VB-CABLE and BlackHole are made by other people, and vtube-studio does not contain them:
+
+- **VB-CABLE** is donationware of VB-Audio: it is free to try and use at home, and the author asks for a payment if you find it useful.
+  Professional use, also in a company or a school, needs a [license](https://vb-audio.com/Services/licensing.htm).
+- **BlackHole** is free software of Existential Audio under [GPL-3.0](https://github.com/ExistentialAudio/BlackHole).
+
+## 4. Get the code and start
 
 ```bash
 git clone https://github.com/weldnor/vtube-studio.git
@@ -74,7 +97,7 @@ uv run vtube
 The first start takes longer: uv downloads Python and the libraries, Godot imports the project, and the models for the face, the hands and
 the person mask (up to 34 MB) are downloaded when they are first needed. After that, the network is not needed.
 
-## 4. Check that it works
+## 5. Check that it works
 
 ![The start screen: a new project on the left, recent projects on the right](images/start.png)
 
@@ -86,6 +109,7 @@ If something is wrong:
 
 - **"Godot 4 was not found"**: open a new terminal or use `--godot <path>`.
 - **The virtual camera does not turn on:** the "Outputs" list shows the setup steps and "Check again". Close OBS if its virtual camera is on.
+- **The virtual microphone does not turn on:** its error in the "Outputs" list names what to install. After installing VB-CABLE or BlackHole, restart the computer.
 - **The camera does not open:** close other programs that use it. `uv run vtube-tracker --list-cameras` shows the cameras.
 
 To update, run `git pull` and start the application again.

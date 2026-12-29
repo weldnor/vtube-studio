@@ -98,6 +98,27 @@ func test_sends_frames_with_the_capture_time() -> void:
 	server.stop()
 
 
+func test_sound_goes_in_order_and_ahead_of_frames() -> void:
+	var client := BridgeClient.new("test", 1)  # the thread does not run
+	var image := Image.create_empty(64, 36, false, Image.FORMAT_RGB8)
+	client.send_frame(["out"], 1, 5, image)
+	for i in BridgeClient.MAX_AUDIO_BLOCKS + 3:
+		client.send_audio(i, 5, PackedVector2Array([Vector2(i, 0)]))
+	client.send_control({"type": "close"})
+	var types: Array[int] = []
+	var numbers: Array[int] = []
+	while true:
+		var data := client._next_outgoing()
+		if data.is_empty():
+			break
+		types.append(data.decode_u8(6))
+		if types[-1] == Protocol.PacketType.AUDIO:
+			numbers.append(data.decode_u64(8))
+	check_eq(types[0], Protocol.PacketType.CONTROL, "commands are first")
+	check_eq(types[-1], Protocol.PacketType.CONTROL, "the frame with its message is last")
+	check_eq(numbers, Array(range(3, BridgeClient.MAX_AUDIO_BLOCKS + 3)), "the oldest are dropped")
+
+
 func test_other_version_is_reported() -> void:
 	server.listen(0, "127.0.0.1")
 	var client := BridgeClient.new("test", server.get_local_port())

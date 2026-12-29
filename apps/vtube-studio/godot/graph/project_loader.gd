@@ -109,7 +109,8 @@ func check(data: Dictionary, path: String) -> Project:
 ## these events: they may use what is not shown now.
 static func load_working(data: Dictionary, path: String, all_events: Array) -> Project:
 	var wanted: PackedStringArray = []
-	# The camera has settings that matter without links, the views only show pictures on the nodes.
+	# The camera has settings that matter without links, the views only show pictures on the nodes, and
+	# the sound works or not on its own.
 	var extra: PackedStringArray = []
 	for item: Variant in data["nodes"]:
 		if not item is Dictionary or not item.get("id") is String or not item.get("type") is String:
@@ -117,7 +118,7 @@ static func load_working(data: Dictionary, path: String, all_events: Array) -> P
 		var type: String = item["type"]
 		if type == "Output":
 			wanted.append(item["id"])
-		elif type == "CameraSource" or NodeRegistry.has_view(type):
+		elif type in ["CameraSource", "AudioOutput"] or NodeRegistry.has_view(type):
 			extra.append(item["id"])
 	if wanted.is_empty():
 		return null
@@ -280,6 +281,15 @@ func _read_nodes(list: Array, base_dir: String) -> void:
 			_node_error(id, "a project can have only %d %s" % [limit, type])
 		_read_params(node, item.get("params", {}), base_dir)
 		_read_muted(node, item.get("muted", false))
+		_read_param_links(node, item.get("links", []))
+
+
+func _read_param_links(node: Project.GraphNodeData, links: Variant) -> void:
+	var problems := NodeLinks.check(node.type, links)
+	for problem in problems:
+		_node_error(node.id, problem)
+	if problems.is_empty():
+		node.links = links
 
 
 func _read_muted(node: Project.GraphNodeData, value: Variant) -> void:

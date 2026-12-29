@@ -1,6 +1,9 @@
 extends AppCase
 ## The "Events" tab and the events of the running application, with real mouse and keyboard events.
 
+const Files := preload("res://tests/test_project_files.gd")
+const Voices := preload("res://tests/test_voice.gd")
+
 var editor: EditorScreen
 var tab: EventsEditor
 var model: ProjectModel
@@ -145,8 +148,8 @@ func test_every_cause_and_action() -> void:
 		# No model of the template has clips, so there is nothing to choose, and it is said.
 		await pick(tab.add_action, i)
 		check_eq(model.events.actions("event")[-1]["type"], types[i], "added")
-		if types[i] == "animation":
-			check(not model.event_problems.is_empty(), "no clips")
+		if types[i] in ["animation", "sound"]:
+			check(not model.event_problems.is_empty(), "no clips, and no sound is chosen yet")
 			model.undo()
 		else:
 			check_eq(model.errors, PackedStringArray(), types[i])
@@ -431,4 +434,76 @@ func test_a_file_of_an_action() -> void:
 	await frames(30)
 	check_eq(value.call(), logo, "the new project is as it was")
 	check(not FileAccess.file_exists(folder.path_join("Party/assets/third.png")), "nothing is copied")
+	stop()
+
+
+func test_a_sound() -> void:
+	await begin()
+	var id := model.events.add_event()
+	model.events.add_action(id, "sound")
+	tab.select(id)
+	await frames(2)
+	check(editor.events_side.test_button.disabled, "no file yet")
+	var list: OptionButton = tab.controls["0/file"].find_children("*", "OptionButton", true, false)[0]
+	check_eq(list.text, "Choose a sound file", "the list of files")
+	var value := func() -> Variant: return model.events.actions(id)[0]["file"]
+	tab.controls["0/file"].value_edited.emit(Files.tone(folder.path_join("outside/bell.wav"), 5.0))
+	check_eq(value.call(), "", "not before it is ready")
+	await imported()
+	check_eq(value.call(), "assets/bell.wav", "it is copied")
+	check(not tab.outside_notes["0/file"].visible, "no warning")
+	tab.controls["0/volume"].value_edited.emit(-9.0)
+	check_eq(model.errors, PackedStringArray(), "correct")
+
+	var heard: Array = []
+	editor.live_show.commands.sound_out = func(_stream: AudioStream, volume: float) -> bool:
+		heard.append(volume)
+		return true
+	await click(editor.events_side.test_button)
+	check(await until(func() -> bool: return heard == [-9.0]), "Test plays it: %s" % [heard])
+	var listen: Button = tab.find_children("*", "Button", true, false).filter(
+		func(button: Button) -> bool: return button.text == "Listen"
+	)[0]
+	await click(listen)
+	check(tab.listener.playing and tab.listener.bus == &"Master", "Listen plays it to the user")
+	check_eq(heard, [-9.0], "and to nobody else")
+	await click(listen)
+	check(not tab.listener.playing, "the second press stops it")
+	editor.live_show.commands.sound_out = Callable()
+	await click(editor.events_side.test_button)
+	var told := func() -> bool: return "no sound is heard" in editor.events_side.recent.text
+	check(await until(told), "why it is silent: %s" % editor.events_side.recent.text)
+
+	# The action goes away before the file is ready.
+	tab.controls["0/file"].value_edited.emit(Files.tone(folder.path_join("outside/late.wav")))
+	model.events.remove_action(id, 0)
+	await imported()
+	check_eq(model.events.actions(id), [], "it stays removed")
+	stop()
+
+
+func test_the_meter_shows_the_voice() -> void:
+	await begin()
+	var device := Voices.FakeDevice.new()
+	editor.live_show.microphone.device = device
+	var id := await add_beard("hold")
+	await choose("trigger/type", "voice")
+	check(await until(func() -> bool: return "Default" in device.log), "the microphone opens")
+	var meter := editor.events_side.meter
+	check(meter.is_visible_in_tree(), "the live bar")
+	var voices := Voices.new()
+	var sound := voices.noise(0.5, 0.0005)
+	sound.append_array(voices.sing("aa", 1.0))
+	var top := 0.0
+	var is_shown := false
+	for begin_at in range(0, sound.size(), 1600):
+		device.frames = sound.slice(begin_at, begin_at + 1600)
+		await pause(33)
+		top = maxf(top, meter.value)
+		is_shown = is_shown or has_beard()
+	check(top > 0.5, "the voice moves the bar: %s" % top)
+	check(is_shown, "the event starts")
+	device.frames = PackedVector2Array()
+	model.events.set_value(id, "enabled", false)
+	check(await until(func() -> bool: return device.log[-1] == "stop"), "closed for a disabled event")
 	stop()

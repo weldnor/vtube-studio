@@ -11,6 +11,7 @@ extends RefCounted
 ## `title` is the name for the user, `keywords` are other words that find the node, `category` groups
 ## nodes in the menu of the editor, `has_view` marks nodes that show a picture on the canvas.
 ## A color parameter with `pick` gets the eyedropper of the editor.
+## Numbers of sound nodes can follow channels, see `NodeLinks`.
 
 const TYPES: Dictionary = {
 	"CameraSource":
@@ -293,6 +294,310 @@ const TYPES: Dictionary = {
 		"params": {"mirror": {"kind": "bool", "default": true}},
 		"has_view": true,
 	},
+	# Sound. These nodes make audio buses instead of pictures, see `AudioGraphRunner`.
+	"AudioMicrophone":
+	{
+		"title": "Microphone",
+		"keywords": "voice sound input",
+		"category": "Sound",
+		"inputs": {},
+		"outputs": {"audio": "audio"},
+		"params": {},
+		"max_count": 1,
+	},
+	"AudioSounds":
+	{
+		"title": "Sounds",
+		"keywords": "sound player event script music",
+		"category": "Sound",
+		"inputs": {},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"volume": {"kind": "float", "default": 0.0, "min": -60.0, "max": 12.0, "title": "Volume, dB"},
+		},
+		"max_count": 1,
+	},
+	# Dropped files become this node. The button on it plays the file without saving anything.
+	"AudioFile":
+	{
+		"title": "Sound file",
+		"keywords": "import music track wav mp3 ogg player",
+		"category": "Sound",
+		"inputs": {},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"file": {"kind": "sound", "default": ""},
+			"volume": {"kind": "float", "default": 0.0, "min": -60.0, "max": 12.0, "title": "Volume, dB"},
+			"loop": {"kind": "bool", "default": false},
+			"plays":
+			{
+				"kind": "choice",
+				"default": "button",
+				"options": {"button": "By the button", "always": "All the time"},
+			},
+		},
+	},
+	# Shows the sound and lets the user, and nobody else, hear it. Listening is not saved.
+	"AudioPreview":
+	{
+		"title": "Sound preview",
+		"keywords": "listen waveform meter headphones solo",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params": {},
+	},
+	# Writes the sound of this place to a WAV file, by the button on the node.
+	"AudioRecorder":
+	{
+		"title": "Sound recording",
+		"keywords": "record take wav capture",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params": {},
+	},
+	"AudioMix":
+	{
+		"title": "Mix",
+		"keywords": "mixer volume add",
+		"category": "Sound",
+		"inputs": {
+			"a": {"type": "audio", "optional": true},
+			"b": {"type": "audio", "optional": true},
+			"c": {"type": "audio", "optional": true},
+			"d": {"type": "audio", "optional": true},
+		},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"volume_a": {"kind": "float", "default": 0.0, "min": -60.0, "max": 12.0, "title": "Volume a, dB"},
+			"volume_b": {"kind": "float", "default": 0.0, "min": -60.0, "max": 12.0, "title": "Volume b, dB"},
+			"volume_c": {"kind": "float", "default": 0.0, "min": -60.0, "max": 12.0, "title": "Volume c, dB"},
+			"volume_d": {"kind": "float", "default": 0.0, "min": -60.0, "max": 12.0, "title": "Volume d, dB"},
+		},
+	},
+	"AudioGate":
+	{
+		"title": "Noise gate",
+		"keywords": "silence background noise",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"threshold": {"kind": "float", "default": 9.0, "min": 0.0, "max": 40.0, "title": "Over noise, dB"},
+			"attack": {"kind": "float", "default": 5.0, "min": 1.0, "max": 100.0, "title": "Attack, ms"},
+			"release": {"kind": "float", "default": 150.0, "min": 10.0, "max": 1000.0, "title": "Release, ms"},
+			"reduction": {"kind": "float", "default": -60.0, "min": -80.0, "max": 0.0, "title": "Reduction, dB"},
+		},
+	},
+	"AudioEq":
+	{
+		"title": "Equalizer",
+		"keywords": "eq bass treble tone",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"gain_32": {"kind": "float", "default": 0.0, "min": -24.0, "max": 24.0, "title": "32 Hz, dB"},
+			"gain_100": {"kind": "float", "default": 0.0, "min": -24.0, "max": 24.0, "title": "100 Hz, dB"},
+			"gain_320": {"kind": "float", "default": 0.0, "min": -24.0, "max": 24.0, "title": "320 Hz, dB"},
+			"gain_1000": {"kind": "float", "default": 0.0, "min": -24.0, "max": 24.0, "title": "1 kHz, dB"},
+			"gain_3200": {"kind": "float", "default": 0.0, "min": -24.0, "max": 24.0, "title": "3.2 kHz, dB"},
+			"gain_10000": {"kind": "float", "default": 0.0, "min": -24.0, "max": 24.0, "title": "10 kHz, dB"},
+		},
+	},
+	"AudioLowPass":
+	{
+		"title": "Low-pass filter",
+		"keywords": "filter muffled",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"cutoff": {"kind": "float", "default": 8000.0, "min": 20.0, "max": 20000.0, "title": "Cutoff, Hz"},
+			"resonance": {"kind": "float", "default": 0.5, "min": 0.0, "max": 1.0},
+		},
+	},
+	"AudioHighPass":
+	{
+		"title": "High-pass filter",
+		"keywords": "filter rumble low cut",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"cutoff": {"kind": "float", "default": 100.0, "min": 20.0, "max": 20000.0, "title": "Cutoff, Hz"},
+			"resonance": {"kind": "float", "default": 0.5, "min": 0.0, "max": 1.0},
+		},
+	},
+	"AudioCompressor":
+	{
+		"title": "Compressor",
+		"keywords": "loudness dynamics",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"threshold": {"kind": "float", "default": -18.0, "min": -60.0, "max": 0.0, "title": "Threshold, dB"},
+			"ratio": {"kind": "float", "default": 4.0, "min": 1.0, "max": 48.0},
+			"gain": {"kind": "float", "default": 0.0, "min": -20.0, "max": 20.0, "title": "Gain, dB"},
+			"attack": {"kind": "float", "default": 5.0, "min": 0.02, "max": 50.0, "title": "Attack, ms"},
+			"release": {"kind": "float", "default": 250.0, "min": 20.0, "max": 2000.0, "title": "Release, ms"},
+		},
+	},
+	"AudioLimiter":
+	{
+		"title": "Limiter",
+		"keywords": "clipping loudness",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"ceiling": {"kind": "float", "default": -0.3, "min": -24.0, "max": 0.0, "title": "Ceiling, dB"},
+			"gain": {"kind": "float", "default": 0.0, "min": -24.0, "max": 24.0, "title": "Gain, dB"},
+			"release": {"kind": "float", "default": 100.0, "min": 10.0, "max": 1000.0, "title": "Release, ms"},
+		},
+	},
+	"AudioReverb":
+	{
+		"title": "Reverb",
+		"keywords": "room hall echo",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"room_size": {"kind": "float", "default": 0.8, "min": 0.0, "max": 1.0},
+			"damping": {"kind": "float", "default": 0.5, "min": 0.0, "max": 1.0},
+			"spread": {"kind": "float", "default": 1.0, "min": 0.0, "max": 1.0},
+			"dry": {"kind": "float", "default": 1.0, "min": 0.0, "max": 1.0},
+			"wet": {"kind": "float", "default": 0.3, "min": 0.0, "max": 1.0},
+		},
+	},
+	"AudioDelay":
+	{
+		"title": "Delay",
+		"keywords": "echo repeat",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"time": {"kind": "float", "default": 250.0, "min": 1.0, "max": 1500.0, "title": "Time, ms"},
+			"level": {"kind": "float", "default": -6.0, "min": -60.0, "max": 0.0, "title": "Level, dB"},
+			"feedback": {"kind": "float", "default": -60.0, "min": -60.0, "max": -3.0, "title": "Feedback, dB"},
+		},
+	},
+	"AudioChorus":
+	{
+		"title": "Chorus",
+		"keywords": "voices thick",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"rate": {"kind": "float", "default": 1.0, "min": 0.1, "max": 20.0, "title": "Rate, Hz"},
+			"depth": {"kind": "float", "default": 2.0, "min": 0.0, "max": 20.0, "title": "Depth, ms"},
+			"dry": {"kind": "float", "default": 1.0, "min": 0.0, "max": 1.0},
+			"wet": {"kind": "float", "default": 0.5, "min": 0.0, "max": 1.0},
+		},
+	},
+	"AudioDistortion":
+	{
+		"title": "Distortion",
+		"keywords": "overdrive radio clip",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"mode":
+			{
+				"kind": "choice",
+				"default": "overdrive",
+				"options":
+				{
+					"clip": "Clip", "atan": "Soft clip", "lofi": "Lo-fi", "overdrive": "Overdrive",
+					"waveshape": "Wave shape",
+				},
+			},
+			"drive": {"kind": "float", "default": 0.3, "min": 0.0, "max": 1.0},
+			"keep_highs":
+			{
+				"kind": "float", "default": 16000.0, "min": 1.0, "max": 20500.0,
+				"title": "Keep highs, Hz",
+			},
+			"gain": {"kind": "float", "default": 0.0, "min": -60.0, "max": 24.0, "title": "Gain, dB"},
+		},
+	},
+	"AudioPitchShift":
+	{
+		"title": "Pitch shift",
+		"keywords": "voice high low semitones",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"semitones": {"kind": "float", "default": 0.0, "min": -12.0, "max": 12.0},
+			"quality":
+			{
+				"kind": "choice",
+				"default": "best",
+				"options": {"fast": "Low latency", "best": "Best sound"},
+			},
+		},
+	},
+	# These two need the library of addons/voice_dsp, see `AudioEffects.is_available`.
+	"AudioFormantShift":
+	{
+		"title": "Formant shift",
+		"keywords": "voice timbre child giant gender",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params": {"semitones": {"kind": "float", "default": 0.0, "min": -12.0, "max": 12.0}},
+	},
+	"AudioRobot":
+	{
+		"title": "Robot",
+		"keywords": "voice ring modulation machine",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params":
+		{
+			"frequency":
+			{
+				"kind": "float", "default": 50.0, "min": 10.0, "max": 1000.0,
+				"title": "Frequency, Hz",
+			},
+			"mix": {"kind": "float", "default": 1.0, "min": 0.0, "max": 1.0},
+		},
+	},
+	"AudioOutput":
+	{
+		"title": "Voice output",
+		"keywords": "virtual microphone monitor speakers",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {},
+		"params":
+		{
+			"monitor": {"kind": "bool", "default": false},
+		},
+		"max_count": 1,
+	},
 	# The result of the project: the preview and the outputs of `Session` get the same picture.
 	"Output":
 	{
@@ -309,6 +614,11 @@ const TYPES: Dictionary = {
 		"max_count": 1,
 	},
 }
+
+
+## Whether the node works with sound, not with the picture.
+static func is_audio(type: String) -> bool:
+	return TYPES.has(type) and TYPES[type]["category"] == "Sound"
 
 
 static func title(type: String) -> String:
@@ -330,7 +640,7 @@ static func has_view(type: String) -> bool:
 	return TYPES.has(type) and TYPES[type].get("has_view", false)
 
 
-## Video or a mask goes through a muted node unchanged.
+## Video, a mask or sound goes through a muted node unchanged.
 static func can_mute(type: String) -> bool:
 	return pass_port(type) != ""
 
@@ -339,7 +649,7 @@ static func can_mute(type: String) -> bool:
 ## Empty when there is none.
 static func pass_port(type: String) -> String:
 	if TYPES.has(type):
-		for port: String in ["video", "mask"]:
+		for port: String in ["video", "mask", "audio"]:
 			if TYPES[type]["inputs"].has(port) and TYPES[type]["outputs"].has(port):
 				return port
 	return ""

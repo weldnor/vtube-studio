@@ -22,6 +22,9 @@ class FakeDevice:
 	func stop() -> void:
 		log.append("stop")
 
+	func resume() -> void:
+		log.append("resume")
+
 	func rate() -> float:
 		return RATE
 
@@ -149,6 +152,33 @@ func test_microphone_opens_only_when_needed() -> void:
 	check_eq(microphone.poll(0.4, true), {}, "forbidden")
 	check_eq(device.log, [], "not opened")
 	check_eq(microphone.error, Microphone.IS_OFF, "why")
+
+
+## Effects change what others hear, not how the mouth moves.
+func test_channels_are_of_the_dry_sound() -> void:
+	random.seed = 7
+	var sound := noise(0.3, 0.0005)
+	sound.append_array(sing("ee", 0.4))
+	var results: Array = []
+	for effects: Dictionary in [{}, {"pitch": ["AudioPitchShift", {"semitones": 7.0}]}]:
+		var device := FakeDevice.new()
+		var microphone := Microphone.new()
+		microphone.device = device
+		var runner := AudioGraphRunner.new()
+		runner.microphone = microphone
+		runner.create_input = func() -> AudioStream: return AudioStreamGenerator.new()
+		tree.root.add_child(runner)
+		runner.set_process(false)  # the test gives the time
+		runner.apply(preload("res://tests/test_audio_graph.gd").voice(effects))
+		runner.set_running(true, false)
+		var values: Array = []
+		for start in range(0, sound.size(), 1600):
+			device.frames = sound.slice(start, start + 1600)
+			values.append(microphone.poll(start / RATE, true))
+		check(values[-1].get("voice", 0.0) > 0.5, "speech is heard: %s" % [values[-1]])
+		results.append(values)
+		runner.free()
+	check_eq(results[0], results[1], "the same with pitch shift")
 
 
 func test_microphone_errors() -> void:

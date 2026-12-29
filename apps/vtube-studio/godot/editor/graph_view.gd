@@ -8,6 +8,10 @@ signal frame_rename_requested(id: String)
 signal scene_requested(scene: String)
 ## A color parameter of a node wants the eyedropper.
 signal pick_requested(id: String, key: String)
+## A button of a sound node was pressed, see `SoundNodes`.
+signal sound_requested(id: String, action: SoundPanel.Action)
+## A Microphone node wants another microphone for the application, see `set_microphone`.
+signal microphone_chosen(choice: String)
 
 const FIT_MARGIN := 40.0
 const DUPLICATE_OFFSET := Vector2(40, 40)
@@ -15,8 +19,19 @@ const DUPLICATE_OFFSET := Vector2(40, 40)
 const CUT_STEP := 4.0
 ## Room between a node put into a link and the next node, see `_make_room`.
 const INSERT_MARGIN := 40.0
+## How long the reason of a refused link is shown.
+const REFUSAL_S := 4.0
+const REFUSAL_WIDTH := 240.0
+## Type of a port -> what comes out of it and where it cannot go.
+const PORT_WORDS: Dictionary = {
+	"video": ["A picture", "a video input"],
+	"mask": ["A mask", "a mask input"],
+	"audio": ["Sound", "an audio input"],
+}
 
 var model: ProjectModel
+## Shows what the channels are now next to the links of parameters. Set it before `edit`.
+var tracking := Tracking.new()
 ## Node id -> NodeView.
 var views: Dictionary = {}
 ## Frame id -> FrameView.
@@ -24,8 +39,10 @@ var frames: Dictionary = {}
 var menu := AddNodeMenu.new()
 
 var _runtime_errors: Dictionary = {}  # node id -> text
+var _sound_errors: Dictionary = {}  # node id -> text
 var _cameras: Array = []
 var _camera_override := ""
+var _microphone := ""
 var _names := 0
 var _add_at := Vector2.ZERO
 var _cursor := Vector2(-1, -1)
@@ -38,6 +55,10 @@ var _cut_line := Control.new()
 ## or empty. It is highlighted on the canvas.
 var insert_link: Dictionary = {}
 var _is_moving := false  # GraphEdit drags nodes
+## Why the last link was refused, next to the place where it was dropped.
+var refusal := PanelContainer.new()
+var _refusal_text := AppTheme.label("", 14)
+var _refusal_timer := Timer.new()
 var _no_insert := false  # Alt is held, as in Blender
 
 
@@ -78,6 +99,9 @@ func _init() -> void:
 	_cut_line.z_index = 100  # above the nodes
 	_cut_line.draw.connect(_draw_cut)
 	add_child(_cut_line)
+	connection_to_empty.connect(_on_dropped_link.bind(true))
+	connection_from_empty.connect(_on_dropped_link.bind(false))
+	_create_refusal()
 
 
 func edit(new_model: ProjectModel) -> void:
@@ -120,6 +144,17 @@ func set_runtime_error(id: String, text: String) -> void:
 	_show_errors()
 
 
+## Adds what went wrong with a button of a sound node.
+func set_sound_error(id: String, text: String) -> void:
+	if text == _sound_errors.get(id, ""):
+		return
+	if text == "":
+		_sound_errors.erase(id)
+	else:
+		_sound_errors[id] = text
+	_show_errors()
+
+
 ## Node id -> text, see `set_runtime_error`.
 func runtime_errors() -> Dictionary:
 	return _runtime_errors
@@ -134,6 +169,14 @@ func show_pictures(effects: Dictionary) -> void:
 			view.show_picture(effect.view if effect != null else null, model.param(id, "mirror") == true)
 
 
+## Node id -> peak of the sound in dB. A node that is not here is silent.
+func show_levels(levels: Dictionary) -> void:
+	for id: String in views:
+		var meter: LevelMeter = views[id].meter
+		if meter != null:
+			meter.show_level(levels.get(id, -INF))
+
+
 func set_cameras(cameras: Array) -> void:
 	_cameras = cameras
 	for view: NodeView in views.values():
@@ -145,6 +188,13 @@ func set_camera_override(camera: String) -> void:
 	_camera_override = camera
 	for view: NodeView in views.values():
 		_give_cameras(view)
+
+
+## The microphone of the settings, as in `Microphone.choice`.
+func set_microphone(choice: String) -> void:
+	_microphone = choice
+	for view: NodeView in views.values():
+		_give_microphone(view)
 
 
 func selected_ids() -> PackedStringArray:
@@ -326,6 +376,8 @@ func _input(event: InputEvent) -> void:
 	if _handle_cut(event):
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventMouseButton and event.pressed:
+		refusal.visible = false
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_is_pressed = event.pressed
 		if not _is_pressed and model != null:
@@ -478,6 +530,81 @@ func _on_connection_request(from: StringName, output: int, to: StringName, input
 	model.connect_ports(source.id, source.outputs[output], target.id, target.inputs[input])
 
 
+## `GraphEdit` reports a link that was dropped on a port of another type as one dropped on nothing.
+func _on_dropped_link(from: StringName, port: int, at: Vector2, is_output: bool) -> void:
+	var view := get_node(NodePath(from)) as NodeView
+	var target := _port_at(at, is_output)
+	if view == null or target.is_empty():
+		return
+	var other: NodeView = target[0]
+	var text := ""
+	if is_output:
+		text = _refusal(view.id, view.outputs[port], other.id, target[1])
+	else:
+		text = _refusal(other.id, target[1], view.id, view.inputs[port])
+	if text != "":
+		_show_refusal(text, at)
+
+
+## The nearest input or output at the point of this control, [NodeView, port name], or nothing.
+func _port_at(at: Vector2, is_input: bool) -> Array:
+	var result := []
+	var nearest := float(get_theme_constant("port_hotzone_outer_extent"))
+	for view: NodeView in views.values():
+		var ports := view.inputs if is_input else view.outputs
+		for i in ports.size():
+			var place := (
+				view.get_input_port_position(i) if is_input else view.get_output_port_position(i)
+			)
+			var distance := (view.get_transform() * place).distance_to(at)
+			if distance <= nearest:
+				nearest = distance
+				result = [view, ports[i]]
+	return result
+
+
+## Why the ports cannot be linked, for the user. Empty when their types fit.
+func _refusal(from: String, output: String, to: String, input: String) -> String:
+	var source := model.node_type(from)
+	var target := model.node_type(to)
+	if not NodeRegistry.TYPES.has(source) or not NodeRegistry.TYPES.has(target):
+		return ""
+	if NodeRegistry.check_link(source, output, target, input).is_empty():
+		return ""
+	var given: String = NodeRegistry.TYPES[source]["outputs"][output]
+	var wanted: String = NodeRegistry.TYPES[target]["inputs"][input]["type"]
+	if given == wanted:
+		return ""
+	return "%s cannot go into %s." % [PORT_WORDS[given][0], PORT_WORDS[wanted][1]]
+
+
+func _create_refusal() -> void:
+	var style := AppTheme.box(AppTheme.PANEL, 6, 12, 8)
+	style.border_color = AppTheme.ERROR_LINE
+	style.set_border_width_all(1)
+	refusal.add_theme_stylebox_override("panel", style)
+	refusal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	refusal.z_index = 100  # above the nodes
+	refusal.visible = false
+	_refusal_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_refusal_text.custom_minimum_size.x = REFUSAL_WIDTH
+	refusal.add_child(_refusal_text)
+	add_child(refusal)
+	_refusal_timer.one_shot = true
+	_refusal_timer.wait_time = REFUSAL_S
+	_refusal_timer.timeout.connect(func() -> void: refusal.visible = false)
+	add_child(_refusal_timer)
+
+
+func _show_refusal(text: String, at: Vector2) -> void:
+	_refusal_text.text = text
+	refusal.size = Vector2.ZERO  # shrink to the text
+	refusal.visible = true
+	var room := size - refusal.get_combined_minimum_size()
+	refusal.position = (at + Vector2(16, 20)).clamp(Vector2.ZERO, room.max(Vector2.ZERO))
+	_refusal_timer.start()
+
+
 func _on_disconnection_request(_from: StringName, _output: int, to: StringName, input: int) -> void:
 	follow_drag()
 	var target: NodeView = get_node(NodePath(to))
@@ -584,6 +711,12 @@ func _on_param_edited(id: String, key: String, value: Variant) -> void:
 	_set_param(id, key, value)
 
 
+func _on_link_edited(id: String, key: String, link: Dictionary) -> void:
+	follow_drag()
+	model.set_param_link(id, key, link)
+	views[id].show_params(model)  # also when it was refused
+
+
 func _set_param(id: String, key: String, value: Variant) -> void:
 	model.set_param(id, key, value)
 	# Also when it was refused: the control must show what the project has.
@@ -651,12 +784,16 @@ func _create_view(id: String) -> NodeView:
 	_names += 1
 	view.name = "node_%d" % _names
 	view.set_meta("type", model.node_type(id))
-	view.setup(model, id)
+	view.setup(model, id, tracking)
 	view.param_edited.connect(_on_param_edited)
+	view.link_edited.connect(_on_link_edited)
 	view.pick_requested.connect(pick_requested.emit)
+	view.sound_requested.connect(sound_requested.emit)
+	view.microphone_chosen.connect(microphone_chosen.emit)
 	view.scene_requested.connect(scene_requested.emit)
 	add_child(view)
 	_give_cameras(view)
+	_give_microphone(view)
 	return view
 
 
@@ -676,6 +813,11 @@ func _give_cameras(view: NodeView) -> void:
 	if model.node_type(view.id) == "CameraSource":
 		var note := "Settings use the camera '%s'." % _camera_override
 		view.show_note(note if _camera_override != "" else "")
+
+
+func _give_microphone(view: NodeView) -> void:
+	if view.microphones != null:
+		view.microphones.show_choice(_microphone)
 
 
 func _give_scenes() -> void:
@@ -738,4 +880,6 @@ func _show_errors() -> void:
 		var lines: PackedStringArray = model.node_errors.get(id, PackedStringArray()).duplicate()
 		if _runtime_errors.has(id):
 			lines.append(_runtime_errors[id])
+		if _sound_errors.has(id):
+			lines.append(_sound_errors[id])
 		views[id].show_error("\n".join(lines))

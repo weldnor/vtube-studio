@@ -7,7 +7,7 @@ const KEYWORDS: PackedStringArray = [
 	"local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
 ]
 const NAMES: PackedStringArray = [
-	"self", "scene", "head", "tracking", "object", "node", "show_scene", "show_camera", "send", "print",
+	"self", "scene", "head", "tracking", "object", "node", "show_scene", "show_camera", "sound", "send", "print",
 	"connect", "disconnect", "emit",
 	"start", "update", "on_key", "on_event",
 ]

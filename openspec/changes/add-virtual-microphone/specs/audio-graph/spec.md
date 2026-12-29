@@ -22,11 +22,33 @@ The audio part of the graph SHALL run on Godot audio buses, one bus per chain of
 - **THEN** reverb is heard within 100 ms and the sound does not stop for longer
 
 ### Requirement: Built-in effect nodes
-The graph SHALL have nodes for noise gate, EQ, low-pass and high-pass filters, compressor, limiter, reverb, delay, chorus, distortion and pitch shift. Their number parameters MUST be linkable to channels like the parameters of video nodes.
+The graph SHALL have nodes for noise gate, EQ, low-pass and high-pass filters, compressor, limiter, reverb, delay, chorus, distortion and pitch shift. Their number parameters MUST be linkable to channels like the fields of scene objects.
 
 #### Scenario: Pitch on a smile
 - **WHEN** the "Semitones" parameter of "Pitch shift" is linked to the smile channel
 - **THEN** the voice gets higher while the user smiles
+
+### Requirement: Sound file node
+The graph SHALL have a "Sound file" node that plays a WAV, OGG or MP3 file into the graph by a button on the node or all the time, with a volume and a loop switch. A sound file dropped on the "Pipeline" tab MUST become this node.
+
+#### Scenario: Dropped file
+- **WHEN** the user drops `intro.mp3` on the "Pipeline" tab
+- **THEN** a "Sound file" node with this file appears at the pointer
+- **AND** "Play" on the node plays it without other settings
+
+### Requirement: Sound preview node
+The graph SHALL have a "Sound preview" node that lets its input through, shows its waveform and has a "Listen" button. Listening MUST be heard only by the user, MUST NOT change what the outputs get, and MUST be off when a project is opened.
+
+#### Scenario: Listen in the middle of a chain
+- **WHEN** "Virtual microphone" is off and the user presses "Listen" between two effects
+- **THEN** the user hears the sound of that place, and no sound is sent to any output
+
+### Requirement: Sound recording node
+The graph SHALL have a "Sound recording" node that lets its input through and writes it to a WAV file between two presses of its button. After a recording the node MUST offer to play it and to use it as a "Sound file" node.
+
+#### Scenario: Tune effects on a take
+- **WHEN** the user records a phrase and presses "Use as a Sound file"
+- **THEN** the file is copied to the project and a "Sound file" node with it appears next to the recording node
 
 ### Requirement: Mix
 A "Mix" node SHALL add several `audio` inputs with a volume for each, so that sounds from events can be mixed into the voice.

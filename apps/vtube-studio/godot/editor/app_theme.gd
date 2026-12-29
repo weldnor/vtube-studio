@@ -22,6 +22,9 @@ const RED := Color("c9343a")
 const BRAND := Color("a8242b")
 const BRAND_DARK := Color("8a1c22")
 const LIVE_TEXT := Color("ff9a94")
+## Of a sound, and of a sound that is almost too loud.
+const METER := Color("6cc46a")
+const METER_LOUD := Color("f0c75e")
 const ERROR_LINE := Color("ff8078")
 const ERROR_FILL := Color("ffd9d6")
 const ERROR_TEXT := Color("5c1210")
@@ -34,6 +37,7 @@ const CATEGORY_COLORS: Dictionary = {
 	"Effects": Color("33617f"),
 	"Color": Color("7f5a2e"),
 	"3D": Color("2f6a5b"),
+	"Sound": Color("3b6b3a"),
 	"Previews": Color("6b6334"),
 	"Outputs": Color("5c5c61"),
 }
@@ -69,6 +73,7 @@ const FILE_COLORS: Dictionary = {
 	"image": Color("6fa5c8"),
 	"lut": Color("f0c75e"),
 	"script": Color("a5d08a"),
+	"sound": Color("e39a5c"),
 }
 ## Colors of the code of scripts.
 const CODE_KEYWORD := Color("e58aa0")

@@ -8,7 +8,7 @@ extends Node
 
 ## Nodes, links or muting changed.
 signal graph_changed
-## Only parameters of these nodes changed.
+## Only parameters of these nodes changed, or the channels that they follow.
 signal params_changed(ids: PackedStringArray)
 ## Only positions of these nodes changed.
 signal positions_changed(ids: PackedStringArray)
@@ -203,6 +203,12 @@ func param(id: String, key: String) -> Variant:
 	if params is Dictionary and params.has(key):
 		return params[key]
 	return NodeRegistry.TYPES[node_type(id)]["params"][key]["default"]
+
+
+## The channels that the parameters of the node follow, see `NodeLinks`. Do not change them.
+func param_links(id: String) -> Array:
+	var value: Variant = node(id).get("links")
+	return value if value is Array else []
 
 
 ## Well-formed links: {"from": [node id, port], "to": [node id, port]}.
@@ -493,6 +499,38 @@ func set_param(id: String, key: String, value: Variant) -> String:
 	return ""
 
 
+## Makes the parameter follow a channel, an empty link only takes the old one away.
+## Returns an error text and changes nothing when the link does not fit.
+func set_param_link(id: String, key: String, link: Dictionary) -> String:
+	if not link.is_empty():
+		var problems := NodeLinks.check(node_type(id), [link])
+		if not problems.is_empty():
+			return problems[0]
+	_store_param_links(id, ObjectLinks.with(param_links(id), key, "", link))
+	return ""
+
+
+## The same with the whole list of the node.
+func set_param_links(id: String, list: Array) -> String:
+	var type := node_type(id)
+	if not NodeRegistry.TYPES.has(type):
+		return "node '%s' has an unknown type" % id
+	var problems := NodeLinks.check(type, list)
+	if not problems.is_empty():
+		return problems[0]
+	_store_param_links(id, list)
+	return ""
+
+
+func _store_param_links(id: String, list: Array) -> void:
+	var next := copy_state()
+	if list.is_empty():
+		_find(next, id).erase("links")
+	else:
+		_find(next, id)["links"] = to_floats(list)
+	commit(next)
+
+
 ## The size and the FPS of the picture. Mistakes in the file count as the defaults.
 func output_format() -> Project:
 	return ProjectLoader.new().read_output(_state, path)
@@ -612,10 +650,11 @@ static func _split(source: Dictionary) -> Dictionary:
 	for item: Variant in source.get("nodes", []):
 		if has_id(item):
 			result["positions"][item["id"]] = item.get("position")
-			result["params"][item["id"]] = item.get("params")
+			result["params"][item["id"]] = [item.get("params"), item.get("links")]
 			item = item.duplicate()
 			item.erase("position")
 			item.erase("params")
+			item.erase("links")
 		graph["nodes"].append(item)
 	return result
 

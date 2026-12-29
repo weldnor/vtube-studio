@@ -3,6 +3,7 @@
 Run after a protocol change: uv run python packages/vtube-protocol/tests/write_fixture.py
 """
 
+import struct
 from pathlib import Path
 
 from vtube_protocol import (
@@ -11,6 +12,7 @@ from vtube_protocol import (
     PacketType,
     PixelFormat,
     pack,
+    pack_audio,
     pack_control,
     pack_expression,
     pack_image,
@@ -29,6 +31,7 @@ def fixture() -> bytes:
             pack_expression(39, 8, [i / 64 for i in range(len(FACE_MOVEMENTS))], True),
             # The names are here only to compare their order with `protocol.gd`.
             pack_control({"type": "status", "text": "Grüße", "movements": FACE_MOVEMENTS}),
+            pack_audio(38, 9, struct.pack("<6f", 0.5, -0.5, 0.25, -0.25, 0.0, 1.0)),
             # Must be last: the reader stops at an incompatible version.
             pack(Header(PacketType.POSE, PixelFormat.F32, 1, 1, 0, 0, 0, version=0x0200), b""),
         ]

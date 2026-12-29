@@ -9,6 +9,8 @@ dependencies = [
     "numpy>=1.26",
     "opencv-contrib-python>=4.10",
     "av>=19",
+    # On Linux the sound goes through the tools of PipeWire or PulseAudio, see `audio_linux.py`.
+    "sounddevice>=0.5 ; sys_platform != 'linux'",
 ]
 
 [project.scripts]

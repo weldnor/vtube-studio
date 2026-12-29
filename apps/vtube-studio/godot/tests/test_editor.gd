@@ -1,6 +1,8 @@
 extends TestCase
 ## The graph editor with real mouse and keyboard events.
 
+const Files := preload("res://tests/test_project_files.gd")
+
 var model := ProjectModel.new()
 var view: GraphView
 var screen := SubViewport.new()
@@ -439,6 +441,55 @@ func test_menu_finds_blur() -> void:
 	close()
 
 
+func test_menu_tabs() -> void:
+	await open()
+	await key(KEY_A, true)
+	var menu := view.menu
+	var list: ItemList = menu.get("_list")
+	var tabs: Dictionary = menu.get("_tabs")
+	var all := menu.available_types()
+	check(list.get_v_scroll_bar().max_value > list.size.y, "the whole list is scrolled")
+	check(menu.size.y < view.size.y, "the menu fits: %s" % menu.size)
+	var height := menu.size.y
+	var in_tabs: PackedStringArray = []
+	for category: String in tabs:
+		if category == AddNodeMenu.ALL:
+			continue
+		await click_tab(tabs[category])
+		check(tabs[category].button_pressed, "%s is the current tab" % category)
+		check_eq(menu.size.y, height, "the same height")
+		for type in menu.available_types():
+			check_eq(NodeRegistry.TYPES[type]["category"], category, type)
+			in_tabs.append(type)
+	check_eq(Array(in_tabs), Array(all), "every node has a tab")
+	await click_tab(tabs["Masks"])
+	for letter: Key in [KEY_B, KEY_L, KEY_U, KEY_R]:
+		await key(letter)
+	check_eq(Array(menu.available_types()), ["BackgroundBlur"], "the search looks in all tabs")
+	check(tabs["Sound"].disabled and not tabs["Effects"].disabled, "tabs without results are off")
+	await key(KEY_TAB)
+	check(tabs["Effects"].button_pressed, "Tab goes to the next one with results")
+	await key(KEY_TAB, true)
+	check(tabs[AddNodeMenu.ALL].button_pressed, "Shift+Tab goes back")
+	await key(KEY_ESCAPE)
+	await key(KEY_A, true)
+	for i in all.size() - 1:
+		await key(KEY_DOWN)
+	check(list.get_v_scroll_bar().value > 0, "the keyboard scrolls the list")
+	await key(KEY_ENTER)
+	check(
+		Array(model.node_ids()).any(func(id: String) -> bool: return model.node_type(id) == all[-1]),
+		"the last one is added"
+	)
+	close()
+
+
+func click_tab(button: Button) -> void:
+	var at := Vector2(view.menu.position) + button.get_global_rect().get_center()
+	await mouse(at, true)
+	await mouse(at, false)
+
+
 func test_keys() -> void:
 	await open()
 	view.select_only(["blur", "output"])
@@ -822,3 +873,438 @@ func test_pick_takes_a_color_in_one_step() -> void:
 	check_eq(model.param("key", "color"), "#0000ff", "unchanged")
 	picture.free()
 	close()
+
+
+func test_sound_nodes() -> void:
+	await open([
+		{"id": "mic", "type": "AudioMicrophone", "position": [0, 700]},
+		{"id": "voice", "type": "AudioOutput", "position": [600, 700]},
+	])
+	var mic: NodeView = view.views["mic"]
+	var voice: NodeView = view.views["voice"]
+	var blur: NodeView = view.views["blur"]
+	for port in 2:
+		check(mic.get_output_port_color(0) != blur.get_input_port_color(port), "its own color")
+	await drag(output_at("mic", "audio"), input_at("blur", "video"))
+	await drag(output_at("mic", "audio"), input_at("blur", "mask"))
+	check(not model.links().any(func(it: Dictionary) -> bool: return it["from"][0] == "mic"), "refused")
+	await drag(output_at("mic", "audio"), input_at("voice", "audio"))
+	check(link("mic.audio", "voice.audio") in model.links(), "linked: %s" % [model.links()])
+	check_eq(model.param("voice", "monitor"), false, "monitor is off")
+	check_eq(voice.note_text(), "", "no warning")
+	check("headphones" in voice.params["monitor"].tooltip_text, "the hint")
+	voice.param_edited.emit("voice", "monitor", true)
+	check_eq(voice.note_text(), NodeView.MONITOR_WARNING, "the warning")
+	model.undo()
+	check_eq(voice.note_text(), "", "no warning again")
+	close()
+
+
+func test_parameter_of_a_sound_node_follows_a_channel() -> void:
+	await open([{"id": "pitch", "type": "AudioPitchShift", "position": [0, 700]}])
+	var node: NodeView = view.views["pitch"]
+	check_eq(node.link_fields.keys(), ["semitones"], "only numbers")
+	check(view.views["blur"].link_fields.is_empty(), "not for the picture")
+	var field: NodeLinkField = node.link_fields["semitones"]
+	var closed := node.size.y
+	field.button.button_pressed = true
+	await frames()
+	check(field.is_visible_in_tree() and node.size.y > closed, "unfolded")
+	var list: OptionButton = field.rows[""].channel
+	for i in list.item_count:
+		if list.get_item_metadata(i) == "smile":
+			list.item_selected.emit(i)
+	await frames()
+	check_eq(model.param_links("pitch").size(), 1, "linked")
+	check(field.is_marked() and field.rows[""].settings.visible, "shown")
+	field.rows[""].ranges[3].value = 4.0
+	check_eq(model.param_links("pitch")[0]["to"], [0.0, 4.0], "another range")
+	list.item_selected.emit(0)
+	check_eq(model.param_links("pitch"), [], "not linked")
+	field.button.button_pressed = false
+	await frames()
+	check_eq(node.size.y, closed, "folded")
+	close()
+
+
+func test_reason_of_a_refused_link() -> void:
+	await open([
+		{"id": "mic", "type": "AudioMicrophone", "position": [0, 700]},
+		{"id": "voice", "type": "AudioOutput", "position": [600, 700]},
+		{"id": "color", "type": "ColorSource", "position": [0, 1000]},
+		{"id": "shape", "type": "ShapeMask", "position": [0, 1300]},
+		{"id": "blend", "type": "Blend", "position": [600, 1000]},
+	])
+	view.fit()
+	await frames()
+	var links := model.links().size()
+	for case: Array in [
+		["mic", "audio", "blend", "video", "Sound cannot go into a video input."],
+		["mic", "audio", "blend", "mask", "Sound cannot go into a mask input."],
+		["color", "video", "voice", "audio", "A picture cannot go into an audio input."],
+		["color", "video", "blend", "mask", "A picture cannot go into a mask input."],
+		["shape", "mask", "blend", "video", "A mask cannot go into a video input."],
+		["shape", "mask", "voice", "audio", "A mask cannot go into an audio input."],
+	]:
+		var from := output_at(case[0], case[1])
+		var to := input_at(case[2], case[3])
+		for path: Array in [[from, to], [to, from]]:
+			view.refusal.visible = false
+			await drag(path[0], path[1])
+			check(view.refusal.visible, "%s is refused" % [case])
+			check_eq(view._refusal_text.text, case[4], "why")
+			check(
+				view.get_global_rect().encloses(view.refusal.get_global_rect()), "inside of the canvas"
+			)
+	check_eq(model.links().size(), links, "no links")
+	await drag(output_at("mic", "audio"), output_at("mic", "audio") + Vector2(60, 90))
+	check(not view.refusal.visible, "the empty canvas needs no reason")
+	await drag(output_at("mic", "audio"), input_at("voice", "audio"))
+	check(not view.refusal.visible, "a good link")
+	check_eq(model.links().size(), links + 1, "linked")
+	close()
+
+
+func test_level_meters() -> void:
+	await open([
+		{"id": "mic", "type": "AudioMicrophone", "position": [0, 700]},
+		{"id": "voice", "type": "AudioOutput", "position": [600, 700]},
+	])
+	check(view.views["blur"].meter == null, "only for sound")
+	var mic: LevelMeter = view.views["mic"].meter
+	var voice: LevelMeter = view.views["voice"].meter
+	var before: Vector2 = view.views["mic"].size
+	var drawn := [0]
+	mic.draw.connect(func() -> void: drawn[0] += 1)
+	view.show_levels({"mic": -20.0})
+	check_eq(mic.shown, -20.0, "rises at once")
+	check_eq(voice.shown, LevelMeter.SILENCE, "silent")
+	await frames()
+	check(drawn[0] > 0, "drawn")
+	drawn[0] = 0
+	view.show_levels({"mic": -20.0})
+	await frames()
+	check_eq(drawn[0], 0, "nothing changed")
+	check(not mic.is_processing(), "nothing to do")
+	view.show_levels({"mic": -INF})
+	mic._process(0.1)
+	check(mic.shown < -20.0 and mic.shown > -30.0, "falls slowly: %s" % mic.shown)
+	mic._process(5.0)
+	check_eq(mic.shown, LevelMeter.SILENCE, "empty")
+	view.show_levels({"mic": 0.0})
+	check(mic.is_clipped, "too loud")
+	view.show_levels({})
+	mic._process(1.0)
+	check(mic.is_clipped, "the mark stays for a while")
+	mic._process(1.5)
+	check(not mic.is_clipped, "and goes away")
+	check_eq(view.views["mic"].size, before, "the node keeps its size")
+	close()
+
+
+func test_page_of_a_missing_cable() -> void:
+	var panel := OutputsPanel.new()
+	tree.root.add_child(panel)
+	var card: NoticeCard = panel.rows[Session.VIRTUAL_MICROPHONE].card
+	var opened: Array = []
+	card.open_page = func(address: String) -> void: opened.append(address)
+	var output := Session.Output.new()
+	output.state = Session.OutputState.FAILED
+	for address: String in OutputsPanel.PAGES:
+		output.error = "It is not found.\n  1. Install it from %s and restart the computer." % address
+		panel.show_output(Session.VIRTUAL_MICROPHONE, output)
+		check(card.page_button.is_visible_in_tree(), "a button for " + address)
+		check_eq(card.page_button.text, OutputsPanel.PAGES[address], "its text")
+		card.page_button.pressed.emit()
+		check_eq(opened[-1], address, "opened")
+		# The address must be the one that the output process writes.
+		var source := FileAccess.get_file_as_string(
+			ProjectSettings.globalize_path("res://").path_join(
+				"../python/packages/vtube-output/src/vtube_output/audio_device.py"
+			)
+		)
+		check(address in source, "audio_device.py names " + address)
+	output.error = "The audio device was disconnected."
+	panel.show_output(Session.VIRTUAL_MICROPHONE, output)
+	check(card.visible and card.button.visible, "the card stays")
+	check(not card.page_button.visible, "nothing to install")
+	panel.free()
+
+
+## An `AudioGraphRunner` that only remembers.
+class FakeRunner:
+	extends Node
+	signal recording_failed(id: String, error: String)
+	var listening: Array[String] = []
+	var playing := {}  # id -> position
+	var recording := {}  # id -> path
+	var seconds := 5.0
+	var wave := PackedVector2Array()
+	var error := ""
+	var is_silent := false
+	var loud := {}
+
+	func knows(_id: String) -> bool:
+		return true
+
+	func play_file(id: String, on: bool) -> void:
+		if on and error == "":
+			playing[id] = 0.25
+		else:
+			playing.erase(id)
+
+	func is_playing_file(id: String) -> bool:
+		return playing.has(id)
+
+	func file_position(id: String) -> float:
+		return playing.get(id, 0.0)
+
+	func set_listening(id: String, on: bool) -> void:
+		listening.assign([id] if on else [])
+
+	func start_recording(id: String, path: String) -> String:
+		if error == "":
+			recording[id] = path
+		return error
+
+	func stop_recording(id: String) -> String:
+		var path: String = recording.get(id, "")
+		recording.erase(id)
+		if is_silent or path == "":
+			return ""
+		return Files.tone(path)
+
+	func recorded_s(_id: String) -> float:
+		return seconds
+
+	func levels() -> Dictionary:
+		return loud
+
+	func waveform(_id: String) -> PackedVector2Array:
+		return wave
+
+
+var runner: FakeRunner
+var sounds: SoundNodes
+var folder := ""
+
+
+func open_sounds() -> void:
+	folder = OS.get_cache_dir().path_join("vtube-studio-sounds-%d" % OS.get_process_id())
+	Files.tone(folder.path_join("project/assets/bell.wav"), 2.0)
+	runner = FakeRunner.new()
+	tree.root.add_child(runner)
+	await open([
+		{"id": "mic", "type": "AudioMicrophone", "position": [0, 700]},
+		{"id": "file", "type": "AudioFile", "position": [0, 900], "params": {"file": "assets/bell.wav"}},
+		{"id": "wave", "type": "AudioPreview", "position": [300, 700]},
+		{"id": "wave2", "type": "AudioPreview", "position": [300, 900]},
+		{"id": "take", "type": "AudioRecorder", "position": [600, 700]},
+	], [
+		link("mic.audio", "wave.audio"), link("wave.audio", "take.audio"), link("file.audio", "wave2.audio"),
+	], folder.path_join("project/a.vtube"))
+	sounds = SoundNodes.new(view, model)
+	sounds.folder = func() -> String: return folder.path_join("captures")
+	tree.root.add_child(sounds)
+	sounds.start(runner)
+	model.graph_changed.emit()
+	await frames()
+
+
+func close_sounds() -> void:
+	sounds.free()
+	runner.free()
+	close()
+	AppCase._remove(folder)
+
+
+func panel_of(id: String) -> SoundPanel:
+	return view.views[id].sound_panel
+
+
+func press(button: Button) -> void:
+	check(not button.disabled, "the button '%s' works" % button.text)
+	button.pressed.emit()
+	await frames()
+
+
+func test_sound_file_node() -> void:
+	await open_sounds()
+	var before := model.to_text()
+	var panel := panel_of("file")
+	check(await until(func() -> bool: return panel.time.text == "0:00 / 0:02"), "the length: " + panel.time.text)
+	await press(panel.button)
+	check(runner.is_playing_file("file"), "plays")
+	check_eq(panel.button.text, "Stop", "can be stopped")
+	runner.playing["file"] = 0.5
+	await frames()
+	check_eq(panel.time.text, "0:01 / 0:02", "the position")
+	await press(panel.button)
+	check(not runner.is_playing_file("file"), "stopped")
+	await press(panel.button)
+	runner.playing.erase("file")
+	await frames()
+	check_eq(panel.button.text, "Play", "it came to the end")
+	check_eq(model.to_text(), before, "nothing for the project")
+	check(not model.can_undo(), "nothing for the history")
+
+	runner.error = "no"
+	await press(panel.button)
+	check_eq(view.views["file"].error_text(), SoundNodes.CANNOT_PLAY, "the error is on the node")
+	runner.error = ""
+	await press(panel.button)
+	check_eq(view.views["file"].error_text(), "", "and goes away")
+	model.remove_nodes(["file"])
+	check(not runner.is_playing_file("file"), "a deleted node stops")
+	var empty := model.add_node("AudioFile", Vector2.ZERO)
+	await frames()
+	check_eq(panel_of(empty).button.tooltip_text, SoundPanel.NO_FILE, "no file yet")
+	check(panel_of(empty).button.disabled, "nothing to play")
+	var broken := FileAccess.open(folder.path_join("project/assets/broken.wav"), FileAccess.WRITE)
+	broken.store_string("RIFF")
+	broken.close()
+	model.set_param(empty, "file", "assets/broken.wav")
+	check(
+		await until(func() -> bool: return SoundNodes.DAMAGED in view.views[empty].error_text()),
+		"a damaged file: " + view.views[empty].error_text()
+	)
+	close_sounds()
+
+
+func test_sound_preview_node() -> void:
+	await open_sounds()
+	var before := model.to_text()
+	var panel := panel_of("wave")
+	await press(panel.button)
+	check_eq(runner.listening, ["wave"] as Array[String], "listens")
+	check_eq(panel.button.text, "Stop listening", "it is seen")
+	check_eq(view.views["wave"].note_text(), SoundNodes.HEADPHONES, "the microphone is before it")
+	await press(panel_of("wave2").button)
+	check_eq(panel.button.text, "Listen", "the runner has turned the first one off")
+	check_eq(view.views["wave"].note_text(), "", "no warning")
+	check_eq(view.views["wave2"].note_text(), "", "no microphone before the second one")
+	check_eq(model.to_text(), before, "nothing for the project")
+	var drawn := [0]
+	panel.wave.draw.connect(func() -> void: drawn[0] += 1)
+	runner.wave = PackedVector2Array([Vector2(-0.5, 0.5), Vector2(-1, 1)])
+	await frames()
+	check_eq(panel.wave.lines.size(), 4, "two lines")
+	check(drawn[0] > 0, "drawn")
+	runner.wave = PackedVector2Array([Vector2.ZERO, Vector2(-0.001, 0.001)])
+	await frames()
+	check(panel.wave.lines.is_empty(), "silence")
+	drawn[0] = 0
+	runner.wave.append(Vector2(0.001, 0.002))
+	await frames()
+	check_eq(drawn[0], 0, "silence is not drawn again")
+	model.disconnect_input("wave2", "audio")
+	await frames()
+	check(not panel_of("wave2").button.disabled, "it can be turned off")
+	await press(panel_of("wave2").button)
+	check(panel_of("wave2").button.disabled, "nothing to hear")
+	await press(panel.button)
+	check_eq(model.load_text(model.to_text(), model.path), PackedStringArray(), "open again")
+	await frames()
+	check(runner.listening.is_empty(), "another project is silent")
+	close_sounds()
+
+
+func test_sound_recording_node() -> void:
+	await open_sounds()
+	var saved := []
+	sounds.recorded.connect(func(path: String) -> void: saved.append(path))
+	var panel := panel_of("take")
+	check(not panel.take.visible, "no recording yet")
+	for i in 3:
+		await press(panel.button)
+		check_eq(panel.button.text, "Stop 0:05", "the time")
+		check(panel.play_take.disabled, "the recording would hear it")
+		await press(panel.button)
+	check_eq(saved.size(), 3, "three files")
+	for path: String in saved:
+		check_eq(saved.count(path), 1, "another name: %s" % path)
+		check(path.begins_with(folder.path_join("captures/a ")) and FileAccess.file_exists(path), path)
+	check(panel.take.visible, "the last one is shown")
+	check_eq(panel.take_name.text, saved[-1].get_file(), "its name")
+	check(not model.can_undo(), "nothing for the history")
+
+	await press(panel.play_take)
+	check(await until(func() -> bool: return sounds._player.playing), "heard")
+	check(await until(func() -> bool: return panel.play_take.text == "Play"), "to the end")
+	var shown := []
+	model.files.show_in_system = func(path: String) -> void: shown.append(path)
+	await press(panel.show_take)
+	check_eq(shown, [saved[-1]], "in the folder")
+
+	var before := model.to_text()
+	var links := model.links().size()
+	await press(panel.use_take)
+	check(await until(func() -> bool: return not model.files.is_busy()), "copied")
+	await frames()
+	var id: String = view.selected_ids()[0]
+	check_eq(model.node_type(id), "AudioFile", "a new node")
+	check_eq(model.param(id, "file"), "assets/" + saved[-1].get_file(), "with the copy")
+	check_eq(model.links().size(), links, "not linked")
+	var area := Rect2(view.views[id].position_offset, view.views[id].size)
+	for other: String in view.views:
+		if other != id:
+			var taken := Rect2(view.views[other].position_offset, view.views[other].size)
+			check(not area.intersects(taken), "covers '%s'" % other)
+	model.undo()
+	check_eq(model.to_text(), before, "one step of the history")
+	await frames()
+
+	runner.is_silent = true
+	await press(panel.button)
+	await press(panel.button)
+	check_eq(view.views["take"].error_text(), SoundNodes.NOTHING_HEARD, "silence")
+	runner.is_silent = false
+	runner.error = "The disk is full."
+	await press(panel.button)
+	check_eq(view.views["take"].error_text(), "The disk is full.", "cannot start")
+	check_eq(panel.button.text, "Record", "not started")
+	runner.error = ""
+	await press(panel.button)
+	check_eq(view.views["take"].error_text(), "", "the error goes away")
+	runner.recording_failed.emit("take", "The disk is full.")
+	await frames()
+	check_eq(view.views["take"].error_text(), "The disk is full.", "stopped by an error")
+	check_eq(saved.size(), 4, "what was written stays")
+	await press(panel.button)
+	model.set_muted(["take"], true)
+	check_eq(saved.size(), 5, "a muted node saves and stops")
+	model.undo()
+	await frames()
+	await press(panel.button)
+	model.remove_nodes(["take"])
+	check_eq(saved.size(), 6, "a deleted node too")
+	check(runner.recording.is_empty(), "nothing goes on")
+	model.undo()
+	await frames()
+	check(not panel_of("take").take.visible, "a new node has no recording")
+	close_sounds()
+
+
+func test_sound_node_into_a_link() -> void:
+	for type: String in ["AudioPreview", "AudioRecorder", "AudioFile"]:
+		await open([
+			{"id": "mic", "type": "AudioMicrophone", "position": [0, 700]},
+			{"id": "voice", "type": "AudioOutput", "position": [900, 700]},
+			{"id": "new", "type": type, "position": [350, 1000]},
+		], [link("mic.audio", "voice.audio")])
+		view.zoom = 0.7
+		view.scroll_offset = Vector2(-50, 420)
+		await frames()
+		var node: NodeView = view.views["new"]
+		var from := node.get_global_transform() * Vector2(40, 12)
+		var middle := (output_at("mic", "audio") + input_at("voice", "audio")) / 2.0
+		await drag(from, middle)
+		var is_in := link("mic.audio", "new.audio") in model.links()
+		check_eq(is_in, type != "AudioFile", "%s in the link" % type)
+		check_eq(link("mic.audio", "voice.audio") in model.links(), type == "AudioFile", "the old link of %s" % type)
+		screen.free()
+		screen = SubViewport.new()
+		model.free()
+		model = ProjectModel.new()
+	screen.free()
+	model.free()

@@ -2,6 +2,8 @@ extends TestCase
 ## Events in the project file, temporary changes and the work of events. Time is given by the tests.
 
 const TREE := "builtin:models/christmas_tree.glb"
+const Files := preload("res://tests/test_project_files.gd")
+const Voices := preload("res://tests/test_voice.gd")
 
 var model := ProjectModel.new()
 var live := LiveGraph.new()
@@ -621,6 +623,9 @@ func test_model_makes_correct_events() -> void:
 		check_eq(events.set_value(id, "mode", "hold") == "", EventRegistry.can_hold(type), type)
 	for type: String in EventRegistry.ACTIONS:
 		check_eq(events.add_action(id, type), "", type)
+		if type == "sound":  # the user chooses the file
+			check(not model.event_problems.is_empty(), "no file yet")
+			events.remove_action(id, events.actions(id).size() - 1)
 		check_eq(model.errors, PackedStringArray(), type)
 	events.set_action_value(id, 0, "scene", "break")
 	check_eq(model.errors, PackedStringArray(), "objects of another scene")
@@ -658,3 +663,101 @@ func test_key_names() -> void:
 		check_eq(KeyNames.check(text, true), "", text)
 	model.free()
 	live.free()
+
+
+func test_sounds() -> void:
+	var folder := OS.get_cache_dir().path_join("vtube-event-sounds-%d" % OS.get_process_id())
+	var bell := Files.tone(folder.path_join("bell.wav"))
+	var played := [
+		event("ding", on_key("F2"), [{"type": "sound", "file": bell, "volume": -6}, showing("stars")]),
+		event("ding2", on_key("F4"), [{"type": "sound", "file": bell}], {"enabled": false}),
+	]
+	start(played)
+	press("F2")
+	check(shows("stars"), "other actions work without a Sounds node")
+	host.release_key("F2")
+	host.press_key("F2")
+	host.tick(now, [])
+	check_eq(commands.flush(live.apply), PackedStringArray(), "told once")
+
+	var heard: Array = []
+	commands.sound_out = func(stream: AudioStream, volume: float) -> bool:
+		heard.append([stream, volume])
+		return true
+	host.test("ding2")
+	host.test("ding")
+	check_eq(tick(), PackedStringArray(), "no errors")
+	check_eq(heard.map(func(item: Array) -> float: return item[1]), [0.0, -6.0], "both with their volume")
+	check(heard[0][0] is AudioStreamWAV and heard[0][0] == heard[1][0], "the file is read once")
+	commands.sound_out = func(_stream: AudioStream, _volume: float) -> bool: return false
+	host.test("ding")
+	host.test("ding2")
+	check_eq(tick(), PackedStringArray([Commands.NOT_HEARD]), "one note for two sounds")
+	host.test("ding")
+	check_eq(tick(), PackedStringArray(), "and no more")
+
+	heard.clear()
+	DirAccess.remove_absolute(bell)
+	host.test("ding")
+	tick()
+	check("bell.wav" in texts()[-1] or "bell.wav" in texts()[0], "a missing file: %s" % [texts()])
+	stop()
+	AppCase._remove(folder)
+
+
+func test_mistakes_in_sounds() -> void:
+	var bell := Files.tone(file.get_basename() + ".wav")
+	var bad := [
+		event("a", on_key("F2"), [{"type": "sound"}]),
+		event("b", on_key("F4"), [{"type": "sound", "file": "no.ogg"}]),
+		event("c", on_key("F6"), [{"type": "sound", "file": "a.flac"}]),
+		event("d", on_key("F7"), [{"type": "sound", "file": bell, "volume": 40}]),
+		event("ok", on_key("F8"), [{"type": "sound", "file": bell}]),
+	]
+	model.load_text(JSON.stringify(data(bad)), "C:/p/a.vtube")
+	check_eq(model.event_problems.map(str), [
+		"event 'a': action 1: choose a sound file",
+		"event 'b': action 1: file 'no.ogg' was not found",
+		"event 'c': action 1: 'file' cannot load 'a.flac': only WAV, OGG and MP3 sounds are supported",
+		"event 'd': action 1: 'volume' is 40.0, but must be between -60.0 and 12.0",
+	], "mistakes")
+	check(model.events.set_action_value("ok", 0, "volume", 99.0) != "", "too loud")
+	check(model.events.set_action_value("ok", 0, "file", "a.txt") != "", "not a sound")
+	check_eq(model.events.set_action_value("ok", 0, "volume", -3.0), "", "a good volume")
+	check_eq(model.events.add_action("ok", "sound"), "", "another action")
+	check_eq(model.events.actions("ok")[1], {"type": "sound", "file": "", "volume": 0.0}, "its fields")
+	model.free()
+	live.free()
+	DirAccess.remove_absolute(bell)
+
+
+## Sound goes the whole way: the microphone, its analysis, the channel, the event.
+func test_a_loud_voice() -> void:
+	start([event("loud", {"type": "voice"}, [showing("stars")], {"mode": "hold"})])
+	var voices := Voices.new()
+	voices.random.seed = 3
+	var device := Voices.FakeDevice.new()
+	var microphone := Microphone.new()
+	microphone.device = device
+	var say := func(sound: PackedVector2Array) -> float:
+		var top := 0.0
+		for begin in range(0, sound.size(), 1600):
+			device.frames = sound.slice(begin, begin + 1600)
+			var values := microphone.poll(now, model.project.analyses().has("voice"))
+			if not values.is_empty():
+				tracking.receive_voice(values)
+			tick(1600 / Voices.RATE)
+			top = maxf(top, host.strength(model.working.events[0]["trigger"]))
+		return top
+	var strength: float = say.call(voices.noise(1.5, 0.0005))
+	check(strength < 0.15 and not shows("stars"), "silence: %s" % strength)
+	check_eq(host.recent.size(), 0, "nothing has started")
+	strength = say.call(voices.sing("aa", 0.6))
+	check(strength > 0.7 and shows("stars"), "loud speech: %s" % strength)
+	say.call(voices.noise(0.8, 0.0005))
+	check(not shows("stars"), "silence again")
+	check_eq(host.recent.size(), 1, "started once")
+	model.events.set_value("loud", "enabled", false)
+	microphone.poll(now, model.project.analyses().has("voice"))
+	check_eq(device.log[-1], "stop", "the microphone is closed for a disabled event")
+	stop()

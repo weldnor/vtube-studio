@@ -7,7 +7,7 @@ Undo is shared by the graph, the scenes and the events. A key assigned to an eve
 
 | Keys | Action |
 |---|---|
-| `Shift+A` | add a node (a menu with search) |
+| `Shift+A` | add a node (a menu with search; `Tab` and `Shift+Tab` switch its categories) |
 | `M` | mute or unmute the selected nodes: video or a mask passes through them unchanged |
 | `X`, `Delete` | delete the selected nodes with their links |
 | `Ctrl+X` | delete the selected nodes and connect their neighbors directly |

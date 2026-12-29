@@ -2,6 +2,7 @@ extends TestCase
 ## Lua scripts of scenes and objects. Time is given by the tests, files are in a folder of their own.
 
 const STEP := 0.05
+const Files := preload("res://tests/test_project_files.gd")
 
 var model := ProjectModel.new()
 var live := LiveGraph.new()
@@ -864,4 +865,44 @@ func test_only_the_script_that_hangs_is_stopped() -> void:
 	tick()
 	check(Time.get_ticks_msec() - began < 500, "a loop of calls ends")
 	check_mistake("main-title.lua", 1, "longer than 100 ms")
+	stop()
+
+
+func test_sounds() -> void:
+	Files.tone(folder.path_join("scripts/bell.wav"))
+	start({"main/ball": """
+function start()
+	sound.play("scripts/bell.wav")
+	sound.play("scripts/bell.wav", -6.5)
+end
+"""})
+	var heard: Array = []
+	commands.sound_out = func(stream: AudioStream, volume: float) -> bool:
+		heard.append([stream, volume])
+		return true
+	tick()
+	check_eq(heard.map(func(item: Array) -> float: return item[1]), [0.0, -6.5], "the volume")
+	check(heard.size() == 2 and heard[0][0] == heard[1][0], "the file is read once")
+	var outside := Files.tone(OS.get_cache_dir().path_join("vtube-far-%d.wav" % OS.get_process_id()))
+	write("bad.wav", "not a sound")
+	var cases := {
+		"sound.play()": "needs a name in quotes",
+		"sound.play('scripts/no.wav')": "was not found",
+		"sound.play('scripts/bad.wav')": "is damaged",
+		"sound.play('scripts/main-ball.lua')": "only WAV, OGG and MP3",
+		"sound.play('scripts/bell.wav', 'loud')": "needs a number",
+		"sound.play('scripts/bell.wav', 50)": "must be between",
+		"sound.play('scripts/bell.wav', 0/0)": "must be a number",
+		"sound.play('%s')" % outside: "in the folder of the project",
+		"sound.play('../%s')" % outside.get_file(): "in the folder of the project",
+		"sound.play('%s/../%s')" % [folder, outside.get_file()]: "in the folder of the project",
+		"sound.play('res://project.wav')": "in the folder of the project",
+	}
+	for text: String in cases:
+		host.clear_log()
+		host.files.write(folder.path_join("scripts/main-ball.lua"), "\n\nfunction start()\n\t%s\nend" % text)
+		tick()
+		check_mistake("main-ball.lua", 4, cases[text])
+	check_eq(heard.size(), 2, "nothing more is played")
+	DirAccess.remove_absolute(outside)
 	stop()

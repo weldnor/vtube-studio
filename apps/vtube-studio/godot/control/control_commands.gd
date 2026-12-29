@@ -7,8 +7,8 @@ extends RefCounted
 const METHODS: Dictionary = {
 	"get_project": {},
 	"list_types": {},
-	"add_node": {"type": "text", "params": "object?", "position": "position?"},
-	"set_node": {"node": "text", "params": "object?", "muted": "bool?"},
+	"add_node": {"type": "text", "params": "object?", "links": "list?", "position": "position?"},
+	"set_node": {"node": "text", "params": "object?", "links": "list?", "muted": "bool?"},
 	"remove_nodes": {"nodes": "texts", "reconnect": "bool?"},
 	"connect": {"from_node": "text", "output": "text", "to_node": "text", "input": "text"},
 	"disconnect": {"node": "text", "input": "text"},
@@ -127,6 +127,8 @@ static func _fits(type: String, value: Variant) -> bool:
 			return value is bool
 		"object":
 			return value is Dictionary
+		"list":
+			return value is Array
 		"texts":
 			return value is Array and value.all(func(item: Variant) -> bool: return item is String)
 		"position":
@@ -202,6 +204,8 @@ func _add_node(params: Dictionary, result: Dictionary) -> String:
 		error = "'camera' needs 'scene', the scene that has it"
 	if error == "":
 		error = _check_scene_camera(values)
+	if error == "":
+		error = _check_links(type, params)
 	if error != "":
 		return error
 	var position := _free_position()
@@ -210,6 +214,8 @@ func _add_node(params: Dictionary, result: Dictionary) -> String:
 	_model.begin_gesture()
 	result["node"] = _model.add_node(type, position)
 	_set_params(result["node"], _to_project_paths(specs, values))
+	if params.has("links"):
+		_model.set_param_links(result["node"], params["links"])
 	_model.end_gesture()
 	return ""
 
@@ -242,16 +248,24 @@ func _set_node(params: Dictionary) -> String:
 			values = values.merged({"camera": ""})
 	elif error == "" and type == "SceneRender" and values.has("camera"):
 		error = _check_scene_camera({"scene": _model.param(id, "scene")}.merged(values, true))
+	if error == "":
+		error = _check_links(type, params)
 	if error != "":
 		return error
 	if params.has("muted") and not NodeRegistry.can_mute(type):
 		return "%s cannot be muted" % type
 	_model.begin_gesture()
 	_set_params(id, _to_project_paths(specs, values))
+	if params.has("links"):
+		_model.set_param_links(id, params["links"])
 	if params.has("muted"):
 		_model.set_muted([id], params["muted"])
 	_model.end_gesture()
 	return ""
+
+
+func _check_links(type: String, params: Dictionary) -> String:
+	return "; ".join(NodeLinks.check(type, params.get("links", [])))
 
 
 ## All at once, so that the picture never shows a half of them.
@@ -401,6 +415,8 @@ func _project() -> Dictionary:
 			"id": id, "type": type, "params": params, "muted": _model.is_muted(id),
 			"position": [position.x, position.y],
 		})
+		if NodeRegistry.is_audio(type):
+			nodes[-1]["links"] = _model.param_links(id)
 	var scenes: Array = []
 	for id in _model.scenes.ids():
 		var scene := {"id": id, "shown_by_nodes": Array(_model.scenes.shown_by(id))}
@@ -463,7 +479,8 @@ static func _types() -> Dictionary:
 			+ " {'field', 'channel', 'from': [low, high], 'to': [a, b]}: the channel in 'from' adds a"
 			+ " number in 'to' to the saved value; a position and other lists also need 'axis': 'x',"
 			+ " 'y' or 'z'. A switch gets {'field', 'channel', 'above': number} or 'below'."
-			+ " 'links' is always the whole list."
+			+ " 'links' is always the whole list. Sound nodes have 'links' of their float parameters, too,"
+			+ " only with 'from' and 'to'; other nodes have none."
 		),
 		"placement": (
 			"3D objects: centimetres and degrees, +X right in the image, +Y up, +Z to the viewer."

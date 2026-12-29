@@ -13,6 +13,10 @@ apps/*/godot/.godot/
 apps/*/godot/export/
 *.import
 
+# The voice effects, built by apps/vtube-studio/native/build.sh
+apps/*/native/target/
+apps/*/godot/addons/voice_dsp/bin/
+
 # OS
 .DS_Store
 Thumbs.db

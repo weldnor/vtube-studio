@@ -12,6 +12,7 @@ An event changes the scene by itself when something happens. The "Events" tab re
 | "Key" | a key is pressed in the application window while no input field has the focus; with "Works in any app", in any window |
 | "Smile", "Open mouth", "Raised eyebrows" | the expression stays above the "Level" threshold for 0.15 s |
 | "Wink with the left eye", "Wink with the right eye" | one eye is closed; ordinary blinking does not count. Left and right are yours |
+| "Loud voice" | the voice in the microphone stays above "Level" for 0.15 s; it works without a camera too. While such an event is on, the [microphone](voice.md) is open |
 | "Gesture" | a hand shows the chosen "Gesture" longer than "Hold": open palm, finger up ("Pointing up"), "V", thumb up or down, fist, pinch. "Hand" is the left one, the right one, any or both at once. If a gesture is recognized by accident, raise "Level" or "Hold" |
 | "Face appears", "Face is lost" | the face appeared in the frame or was gone for half a second |
 | "Scene is shown" | the scene went on the air |
@@ -25,12 +26,14 @@ An event changes the scene by itself when something happens. The "Events" tab re
 | "For a time" | for the given time; a repeat starts the time again |
 | "Toggle" | the first time turns it on, the second time turns it off |
 
-Actions: show or hide an object, play a clip of a model, show a camera or a scene, change the parameters of a node, mute or unmute it, send a signal.
+Actions: show or hide an object, play a clip of a model, show a camera or a scene, change the parameters of a node, mute or unmute it, play a sound, send a signal.
 "While on air" limits the event to one scene.
 
 - **Everything is temporary:** events do not change the project file or the `Ctrl+Z` history. If you change the same field yourself, your value stays.
-- **The threshold of an expression** is set with the "Live" scale on the right: the bar is your expression now, the mark is the threshold. The mouth opens often in a conversation,
+- **The threshold of an expression** is set with the "Live" scale on the right: the bar is your expression or voice now, the mark is the threshold. The mouth opens often in a conversation,
   so set a higher threshold for "Open mouth" and choose "While it lasts".
+- **"Play a sound"** plays a WAV, OGG or MP3 file into the "Sounds" node, "Volume" is in decibels. The sound is heard only if the node is linked to "Voice output" and the
+  virtual microphone or "Monitor" is on; otherwise "Recent" says so once. See [Voice](voice.md).
 - **The "Recent" list** shows the latest events that fired, and errors. Events that start each other in a circle are turned off; "Reset" turns them on again.
 - **When you delete** an object, a scene or a node, the actions with it are deleted too. The application tells you about it, and `Ctrl+Z` brings everything back together.
 

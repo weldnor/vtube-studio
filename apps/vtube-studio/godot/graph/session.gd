@@ -9,17 +9,26 @@ const MASK_WAIT_US := 15_000
 ## A character goes on by itself when the camera sends nothing for so long.
 const CAMERA_SILENCE_US := 500_000
 
-## Where the picture of the `Output` node can go: id -> title for the user. They are not part of the
+## Where the picture of the `Output` node and the sound of `AudioOutput` can go: id -> title for the user. They are not part of the
 ## project, so a running output goes on when another project is opened.
 const OUTPUTS: Dictionary = {
 	VIRTUAL_CAMERA: "Virtual camera",
 	BROWSER_SOURCE: "Browser source",
+	VIRTUAL_MICROPHONE: "Virtual microphone",
 }
 const VIRTUAL_CAMERA := "virtual_camera"
 ## A web page on this computer that keeps the transparent places, for OBS.
 const BROWSER_SOURCE := "browser_source"
+## Takes the sound of the `AudioOutput` node and no picture.
+const VIRTUAL_MICROPHONE := "virtual_microphone"
 ## Goes on and off like an output, but by itself: "Start all" must not fill the disk.
 const RECORDING := "recording"
+
+## `audio_delay` that follows the measured latencies.
+const AUTO_DELAY := -1.0
+const MAX_AUDIO_DELAY_MS := 1000.0
+## The automatic delay moves only by more than this: every change of it is heard.
+const DELAY_STEP_MS := 15.0
 
 enum OutputState { OFF, STARTING, ON, FAILED }
 
@@ -40,6 +49,8 @@ signal packet_received(packet: Protocol.Packet)
 signal camera_opened(name: String)
 ## Error of the tracker, of the camera or of an analysis appeared or disappeared.
 signal tracker_error_changed
+## The delay of the virtual microphone, chosen or measured, is another one.
+signal audio_delay_changed
 
 
 class Output:
@@ -53,6 +64,8 @@ class Output:
 	## Nobody looks at the page of a browser source until the output process tells so.
 	var is_watched := true
 	var error := ""
+	## Only for the recording. It keeps the choice of its start: another one would begin a new file.
+	var has_sound := false
 
 
 var live := LiveGraph.new()
@@ -74,6 +87,12 @@ var mask_wait_us := MASK_WAIT_US
 var camera_override := ""
 ## The virtual camera from the settings; empty is the first one that the output finds.
 var virtual_camera := ""
+## Delay of the virtual microphone in ms from the settings, or `AUTO_DELAY`.
+var audio_delay := AUTO_DELAY
+## The next recording gets the sound of `AudioOutput` too.
+var record_sound := false
+## How much later than the sound the picture leaves, as measured last.
+var measured_delay := 0.0
 ## Where photos and videos go.
 var captures_folder := AppSettings.default_captures_folder()
 ## The last answer to `request_cameras`.
@@ -105,6 +124,7 @@ var _masks_are_late := false  # then waiting would only add latency
 # The last frame that was drawn, to see whether its mask came in time.
 var _drawn_frame_id := -1
 var _drawn_received_us := 0
+var _video_ms := 0.0  # from the camera to the virtual camera, 0 when it is not known
 var _transfer := {}  # frame_id and time of the last "sent" message
 
 
@@ -136,8 +156,9 @@ func apply(new_project: Project) -> String:
 	var error := update(new_project)
 	if new_project == null or error != "":
 		return error
-	if project.find_type("Output") == null:
-		stop_everything()
+	for id: String in _outputs.keys():
+		if not has_source(id):
+			stop_output(id)
 	for id: String in _outputs:
 		if _outputs[id].state != OutputState.FAILED:
 			_open_output(id)
@@ -184,15 +205,51 @@ func request_cameras() -> void:
 		_tracker.send_control({"type": "list_cameras"})
 
 
-## Does nothing without an `Output` node. After a crash `channel` finds the output that still works.
-func start_output(id: String, channel: String = "") -> void:
-	if project == null or project.find_type("Output") == null:
+## Whether the project has the node that gives something to this output.
+func has_source(id: String) -> bool:
+	if project == null:
+		return false
+	if id == VIRTUAL_MICROPHONE:
+		return project.has_audio_output()
+	return project.find_type("Output") != null
+
+
+## The virtual microphone that is on moves to the new delay without a break.
+func set_audio_delay(delay: float) -> void:
+	if delay == audio_delay:
 		return
-	if not OUTPUTS.has(id) and id != RECORDING:
+	audio_delay = delay
+	if output(VIRTUAL_MICROPHONE).state in [OutputState.STARTING, OutputState.ON]:
+		_open_output(VIRTUAL_MICROPHONE)
+	audio_delay_changed.emit()
+
+
+func current_audio_delay() -> float:
+	return measured_delay if audio_delay < 0.0 else audio_delay
+
+
+## Whether the sound of the project may leave the application now.
+func is_sending_sound() -> bool:
+	return (
+		output(VIRTUAL_MICROPHONE).state in [OutputState.STARTING, OutputState.ON]
+		or is_recording() and output(RECORDING).has_sound
+	)
+
+
+## A block of the processed sound, see `AudioGraphRunner`.
+func send_sound(sequence: int, timestamp_us: int, frames: PackedVector2Array) -> void:
+	if is_sending_sound() and _output_ready:
+		_output.send_audio(sequence, timestamp_us, frames)
+
+
+## Does nothing without a node that feeds the output. After a crash `channel` finds the output that still works.
+func start_output(id: String, channel: String = "") -> void:
+	if not OUTPUTS.has(id) and id != RECORDING or not has_source(id):
 		return
 	var started := Output.new()
 	started.channel = channel if channel != "" else id
 	started.is_watched = id != BROWSER_SOURCE
+	started.has_sound = id == RECORDING and record_sound and project.has_audio_output()
 	_outputs[id] = started
 	_open_output(id)
 
@@ -217,6 +274,13 @@ func start_all_outputs() -> void:
 func stop_all_outputs() -> void:
 	for id in enabled_outputs():
 		stop_output(id)
+
+
+## Everything that needs the picture. The virtual microphone goes on.
+func stop_picture() -> void:
+	for id: String in _outputs.keys():
+		if id != VIRTUAL_MICROPHONE:
+			stop_output(id)
 
 
 ## The outputs and the recording.
@@ -287,7 +351,7 @@ func _captures_start() -> String:
 ## What another size or rate of the picture does to the running outputs, or an empty string.
 func reopening_text() -> String:
 	var lines: PackedStringArray = []
-	if not enabled_outputs().is_empty():
+	if Array(enabled_outputs()).any(func(id: String) -> bool: return id != VIRTUAL_MICROPHONE):
 		lines.append("The outputs will be opened again, a call may lose the camera for a moment.")
 	if is_recording():
 		lines.append("The recording will go on in a new file.")
@@ -496,10 +560,12 @@ func _is_on_air() -> bool:
 	return Array(_fed_outputs()).any(func(id: String) -> bool: return OUTPUTS.has(id))
 
 
-## Ids of the outputs that work and that somebody watches.
+## Ids of the outputs that need frames: they work and somebody watches them.
 func _fed_outputs() -> PackedStringArray:
 	var result: PackedStringArray = []
 	for id: String in _outputs:
+		if id == VIRTUAL_MICROPHONE:
+			continue
 		if _outputs[id].state != OutputState.FAILED and _outputs[id].is_watched:
 			result.append(id)
 	return result
@@ -543,12 +609,17 @@ func _open_output(id: String) -> void:
 		current.state = OutputState.STARTING
 		current.error = ""
 	var message := {"type": "open", "output": current.channel}
-	message.merge(_video_settings())
+	if id == VIRTUAL_MICROPHONE:
+		message.merge({"kind": "audio", "device": "", "delay_ms": current_audio_delay()})
+	else:
+		message.merge(_video_settings())
 	if id == BROWSER_SOURCE:
 		message["transparent"] = true
 	elif id == RECORDING:
 		message["file"] = _captures_start()
-	elif virtual_camera != "":
+		if current.has_sound:
+			message["sound"] = true
+	elif id == VIRTUAL_CAMERA and virtual_camera != "":
 		message["device"] = virtual_camera
 	if _output_ready:
 		_output.send_control(message)
@@ -656,6 +727,10 @@ func _on_output_control(message: Dictionary) -> void:
 				_outputs[id].is_watched = bool(message.get("watched", true))
 		"stats":
 			# An output without frames has only zeros.
+			if id == VIRTUAL_MICROPHONE:
+				_measure_delay(message)
+			elif id == VIRTUAL_CAMERA:
+				_video_ms = float(message.get("total", {}).get("mean", 0.0))
 			if OUTPUTS.has(id) and id in _fed_outputs():
 				remote_stats.merge(message, true)
 		"disconnected":
@@ -664,6 +739,22 @@ func _on_output_control(message: Dictionary) -> void:
 			for own: String in _outputs:
 				_outputs[own].state = OutputState.STARTING
 				output_changed.emit(own)
+
+
+## The picture takes longer than the sound, so the sound has to wait for it.
+func _measure_delay(stats: Dictionary) -> void:
+	var audio_ms := float(stats.get("audio_ms", {}).get("mean", 0.0))
+	if audio_ms <= 0.0:
+		return
+	var wanted := 0.0
+	if _video_ms > 0.0 and output(VIRTUAL_CAMERA).state == OutputState.ON:
+		wanted = clampf(_video_ms - audio_ms, 0.0, MAX_AUDIO_DELAY_MS)
+	if absf(wanted - measured_delay) < DELAY_STEP_MS:
+		return
+	measured_delay = roundf(wanted)
+	if audio_delay < 0.0:
+		_open_output(VIRTUAL_MICROPHONE)
+	audio_delay_changed.emit()
 
 
 func _set_analysis_error(analysis: String, text: String) -> void:

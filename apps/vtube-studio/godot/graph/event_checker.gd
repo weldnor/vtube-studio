@@ -148,10 +148,16 @@ func _read_fields(source: Dictionary, fields: Dictionary, target: Dictionary) ->
 				_read_values(source.get("node"), value, target)
 			_:
 				error = ParamSpec.check(spec, value)
+				if is_same(value, "") and spec["kind"] == "sound":
+					_add("choose a sound file")
+					continue
 				if error == "" and key == "name" and source.has("type") and value.strip_edges() == "":
 					error = "must not be empty"  # a signal
 				if error != "":
 					error = "'%s' %s" % [key, error]
+				elif spec["kind"] in Assets.FILE_KINDS:
+					if not Assets.exists(Assets.resolve(value, _base_dir)):
+						error = "file '%s' was not found" % value
 		if error != "":
 			_add(error)
 			if spec["kind"] not in ["key", "scene", "object", "camera", "clip", "node"]:

@@ -24,7 +24,7 @@ def main() -> int:
     )
     parser.add_argument("--check", action="store_true", help="check the driver and exit")
     parser.add_argument(
-        "--dry-run", action="store_true", help="receive frames without a virtual camera"
+        "--dry-run", action="store_true", help="receive frames and sound without virtual devices"
     )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -35,6 +35,7 @@ def main() -> int:
     if problem:
         logging.getLogger("vtube.output").warning("%s", problem)
 
+    from .audio_device import AudioDevice, NullAudioDevice, open_audio_device
     from .output import Output
     from .recording import Recording
     from .sinks import Mode, NullSink, Sink, VirtualCamera
@@ -46,8 +47,15 @@ def main() -> int:
             return BrowserSource(mode, args.browser_port)
         return NullSink(mode) if args.dry_run else VirtualCamera(mode)
 
+    def open_audio(wanted: str) -> AudioDevice:
+        return NullAudioDevice() if args.dry_run else open_audio_device(wanted)
+
+    if sys.platform == "linux":
+        from .audio_linux import remove_stale_devices
+
+        remove_stale_devices()
     try:
-        output = Output(args.port, create_sink)
+        output = Output(args.port, create_sink, open_audio)
     except OSError as error:
         print(f"Cannot listen on port {args.port}: {error}", file=sys.stderr)
         return 1

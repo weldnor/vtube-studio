@@ -66,7 +66,7 @@ func show_values() -> void:
 		if is_equal_approx(AppSettings.SCALES[i], scale):
 			(controls["interface_scale"] as OptionButton).select(i)
 	_fill_cameras()
-	_fill_microphones()
+	(controls["microphone"] as MicrophoneList).show_choice(settings.get_value("microphone"))
 	(controls["virtual_camera"] as LineEdit).text = settings.get_value("virtual_camera")
 	for key in AppSettings.PORT_KEYS:
 		(controls[key] as LineEdit).text = str(settings.get_value(key))
@@ -173,14 +173,15 @@ func _create_rows(content: VBoxContainer) -> void:
 	)
 
 	var microphone := _add_group(content, "Microphone")
-	var microphones := _option("microphone")
-	microphones.item_selected.connect(
-		func(index: int) -> void: commit("microphone", str(microphones.get_item_metadata(index)))
-	)
+	var microphones := MicrophoneList.new()
+	microphones.custom_minimum_size = Vector2(CONTROL_WIDTH, 34)
+	microphones.choice_made.connect(func(choice: String) -> void: commit("microphone", choice))
+	controls["microphone"] = microphones
 	_add_row(
 		microphone, "microphone", "Microphone on this computer",
-		"Moves the mouth of a character. It opens only when the project needs your voice, "
-		+ "the sound is not recorded or sent.",
+		"Moves the mouth of a character and gives your voice to the sound nodes. The sound leaves "
+		+ "vtube-studio only while “Virtual microphone”, “Monitor” or “Listen” is on, and is saved "
+		+ "only while you record it.",
 		microphones
 	)
 
@@ -378,23 +379,6 @@ func _fill_cameras() -> void:
 	for i in button.item_count:
 		if button.get_item_metadata(i) == saved:
 			button.select(i)
-
-
-func _fill_microphones() -> void:
-	var button: OptionButton = controls["microphone"]
-	var saved: String = settings.get_value("microphone")
-	var items: Array = [["System default", ""]]
-	for name in Microphone.names():
-		items.append([name, name])
-	items.append(["Off", Microphone.OFF])
-	if not items.any(func(item: Array) -> bool: return item[1] == saved):
-		items.append(["%s (not connected)" % saved, saved])
-	button.clear()
-	for item: Array in items:
-		button.add_item(item[0])
-		button.set_item_metadata(button.item_count - 1, item[1])
-		if item[1] == saved:
-			button.select(button.item_count - 1)
 
 
 func _show_error(key: String, text: String) -> void:

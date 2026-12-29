@@ -2,7 +2,7 @@ class_name Protocol
 extends RefCounted
 ## Binary protocol of vtube-studio, the GDScript side of `vtube_protocol`.
 
-enum PacketType { VIDEO = 1, MASK = 2, POSE = 3, CONTROL = 4, EXPRESSION = 5, HANDS = 6 }
+enum PacketType { VIDEO = 1, MASK = 2, POSE = 3, CONTROL = 4, EXPRESSION = 5, HANDS = 6, AUDIO = 7 }
 enum PixelFormat { NONE = 0, RGB8 = 1, R8 = 2, F32 = 3, JSON = 4, RGBA8 = 5 }
 
 const MAGIC := 0x42555456  # "VTUB", little-endian
@@ -79,7 +79,7 @@ static func parse_header(data: PackedByteArray, packet: Packet) -> String:
 	packet.width = data.decode_u16(24)
 	packet.height = data.decode_u16(26)
 	packet.length = data.decode_u32(28)
-	if packet.type < PacketType.VIDEO or packet.type > PacketType.HANDS:
+	if packet.type < PacketType.VIDEO or packet.type > PacketType.AUDIO:
 		return "unknown packet type %d" % packet.type
 	if packet.length > MAX_PAYLOAD:
 		return "payload of %d bytes is too large" % packet.length
@@ -99,6 +99,11 @@ static func parse_header(data: PackedByteArray, packet: Packet) -> String:
 		PacketType.HANDS:
 			if packet.length != HANDS_SIZE:
 				return "hands payload has a wrong size"
+		PacketType.AUDIO:
+			if packet.format != PixelFormat.F32:
+				return "sound must be float32"
+			if packet.width == 0 or packet.length != packet.width * packet.height * 4:
+				return "audio payload does not match its size"
 	return ""
 
 
@@ -117,6 +122,23 @@ static func pack_header(
 	data.encode_u16(26, height)
 	data.encode_u32(28, length)
 	return data
+
+
+## A block of stereo sound at 48 kHz. `sequence` is its number, `timestamp_us` is when its first
+## frame was captured.
+static func pack_audio(
+	sequence: int, timestamp_us: int, frames: PackedVector2Array
+) -> PackedByteArray:
+	var payload := frames.to_byte_array()  # two float32 for a frame
+	var data := pack_header(
+		PacketType.AUDIO, PixelFormat.F32, sequence, timestamp_us, 2, frames.size(), payload.size()
+	)
+	data.append_array(payload)
+	return data
+
+
+static func unpack_audio(payload: PackedByteArray) -> PackedVector2Array:
+	return payload.to_vector2_array()
 
 
 static func pack_control(message: Dictionary) -> PackedByteArray:

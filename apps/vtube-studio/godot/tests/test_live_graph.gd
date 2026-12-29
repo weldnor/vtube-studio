@@ -688,3 +688,27 @@ func test_replaced_files_of_nodes() -> void:
 	DirAccess.remove_absolute(table)
 	DirAccess.remove_absolute(path)
 	stop()
+
+
+func test_sound_does_not_touch_the_picture() -> void:
+	start()
+	live.update_video(solid(Color.RED))
+	live.render()
+	await frames(2)
+	live.finish_frame()
+	var passes := live.runner
+	model.add_node("AudioMicrophone", Vector2.ZERO)
+	model.add_node("AudioReverb", Vector2.ZERO)
+	model.add_node("AudioOutput", Vector2.ZERO)
+	check(model.project == null and model.working != null, "the sound is not ready, the picture is")
+	check_eq(live.apply(model.working), "", "apply")
+	model.connect_ports("audio_microphone", "audio", "audio_reverb", "audio")
+	model.connect_ports("audio_reverb", "audio", "audio_output", "audio")
+	check(model.project != null, "ready")
+	check_eq(live.apply(model.project), "", "apply")
+	live.render()
+	check(not live.finish_frame(), "no new passes")
+	check(live.runner == passes and not live.is_held, "the same passes")
+	check(live.shown.has_audio_output(), "the sound is in the shown project")
+	check_eq(live.skipped, {}, "nothing is left out")
+	stop()

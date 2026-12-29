@@ -43,5 +43,5 @@ files = ["packages/vtube-protocol/src", "packages/vtube-tracker/src", "packages/
 mypy_path = ["packages/vtube-protocol/src", "packages/vtube-tracker/src", "packages/vtube-output/src", "packages/vtube-hotkeys/src", "packages/vtube-launcher/src", "packages/vtube-mcp/src"]
 
 [[tool.mypy.overrides]]
-module = ["mediapipe.*", "cv2.*", "pyvirtualcam.*", "pynput.*"]
+module = ["mediapipe.*", "cv2.*", "pyvirtualcam.*", "pynput.*", "sounddevice.*"]
 ignore_missing_imports = true

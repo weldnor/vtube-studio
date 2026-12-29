@@ -8,6 +8,8 @@ const RETRY_MS := 300
 const CONNECT_TIMEOUT_MS := 3000
 const CHUNK := 1 << 20
 const IDLE_US := 500
+## Half a second of sound. Later it would only be late.
+const MAX_AUDIO_BLOCKS := 50
 
 
 class Received:
@@ -27,6 +29,7 @@ var _controls: Array[Dictionary] = []
 var _outgoing: Array[PackedByteArray] = []
 # Receivers of the frame -> [frame_id, timestamp_us, width, height, payload].
 var _frames: Dictionary = {}
+var _audio: Array[PackedByteArray] = []
 # Used only by the thread.
 var _header: Protocol.Packet
 var _buffer: PackedByteArray = []
@@ -91,6 +94,17 @@ func send_frame(outputs: PackedStringArray, frame_id: int, timestamp_us: int, im
 	_mutex.unlock()
 
 
+## Sound goes ahead of the frames, and no block replaces another one. When the receiver is stuck, the
+## oldest are dropped.
+func send_audio(sequence: int, timestamp_us: int, frames: PackedVector2Array) -> void:
+	var data := Protocol.pack_audio(sequence, timestamp_us, frames)
+	_mutex.lock()
+	_audio.append(data)
+	if _audio.size() > MAX_AUDIO_BLOCKS:
+		_audio.pop_front()
+	_mutex.unlock()
+
+
 func _is_stopping() -> bool:
 	_mutex.lock()
 	var result := _stopping
@@ -110,6 +124,7 @@ func _run() -> void:
 			_latest.clear()
 			_outgoing.clear()
 			_frames.clear()
+			_audio.clear()
 			if error != "":
 				_controls.append({"type": "error", "message": "%s: %s" % [_name, error]})
 			_controls.append({"type": "disconnected"})
@@ -173,6 +188,8 @@ func _next_outgoing() -> PackedByteArray:
 	var outputs: PackedStringArray = []
 	if not _outgoing.is_empty():
 		data = _outgoing.pop_front()
+	elif not _audio.is_empty():
+		data = _audio.pop_front()
 	elif not _frames.is_empty():
 		# The one that waits longest, so outputs take turns.
 		outputs = _frames.keys()[0]

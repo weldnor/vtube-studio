@@ -52,7 +52,8 @@ Linux has no device to point at).
 ### 4. vtube-output plays the sound into the device
 
 Godot sends blocks of 10 ms (480 frames of 48 kHz stereo float32) over the existing socket as a new packet type
-`audio`, with a timestamp. vtube-output keeps a small jitter buffer and plays them with `sounddevice` (PortAudio):
+`audio`, with a timestamp. vtube-output keeps a small jitter buffer and plays them with `sounddevice` (PortAudio) on Windows and macOS, and with `pw-cat` or
+`pacat` on Linux, because PortAudio cannot choose a PipeWire sink by name and its Linux wheel has no library:
 
 - Linux: vtube-output creates the device through PipeWire (`pw-loopback`, or a null sink and a source with
   `media.class=Audio/Source`) named "vtube-studio microphone", and removes it on exit. Browsers see it as a
@@ -75,25 +76,37 @@ Rejected: ignoring it (the buffer either runs dry or grows without end after som
 ### 6. Audio delay for lip sync
 
 The video reaches Zoom later than the sound would. The "Virtual microphone" output has an "Audio delay" in ms;
-by default it is the measured video latency minus the audio latency, shown next to it. With neural replacement the
-voice can be later than the picture; then the delay is 0 and the docs explain the "Video delay" of the virtual
-camera instead.
+by default it is the measured video latency minus the audio latency, shown next to it.
 
 Rejected: no delay (lips visibly lead the voice at 100 ms and more).
 
 ### 7. Privacy
 
-The microphone opens for the voice only while the "Virtual microphone" output is on or "Monitor" is on. The text
+The sound nodes open the microphone only while something that the user turned on needs it: the "Virtual microphone"
+output, "Monitor", "Listen" of a "Sound preview", a "Sound recording", or a video recording with sound. The text
 in `docs/avatars.md` and the setting changes from "not sent anywhere" to say exactly when the sound leaves the
 application. Recording keeps its own switch (ksrnk).
 
-### 8. Voice replacement as a separate optional process
+### 8. Voice replacement is a separate change
 
-`vtube-voice` is an optional Python package that runs a voice conversion model (RVC-like) on the GPU. The
-"Voice changer" node sends it the dry voice and gets the new one back over a local socket. It is installed and
-downloaded only when the node is used. Models are files the user chooses; the application ships none.
+A neural voice changer needs its own runtime, downloads and decisions, and nothing here depends on it: see
+`add-voice-replacement`.
 
-Rejected: running the model inside Godot (no GPU runtime for it there); a cloud service (sends the voice away).
+Rejected: keeping it as the last stage here (this change could not be finished without a GPU runtime).
+
+### 9. Sound file, preview and recording nodes
+
+Each has its button on the node and works at once, without an output or other settings. "Listen" and recording are
+states of the session, not of the project, so an opened project never listens or records by itself. A take can become
+a "Sound file" node, so effects are tuned on a phrase that repeats and not on a live voice.
+
+Rejected: one global preview of "Voice output" (does not tell which effect spoils the sound); saving "Listen" in the
+project (the microphone would open and the speakers could howl on opening it).
+
+### 10. Links of parameters are only for sound nodes
+
+Video nodes have no links to channels today, contrary to what this change assumed at first. The parameters of sound
+nodes get them in the form that objects of scenes have. Rejected here: links for video nodes (a separate change).
 
 ## Risks / Trade-offs
 
@@ -106,7 +119,6 @@ Rejected: running the model inside Godot (no GPU runtime for it there); a cloud 
   "Original sound for musicians".
 - External drivers: VB-CABLE or BlackHole missing or renamed. Mitigation: device search by several names and a
   clear message.
-- Neural replacement: needs a GPU, large downloads and 100–300 ms. Mitigation: a separate stage and process.
 
 ## Licenses
 
@@ -116,8 +128,6 @@ Rejected: running the model inside Godot (no GPU runtime for it there); a cloud 
   donationware application; professional deployments must buy licenses; A+B and C+D cannot be bundled. Plan: the
   user installs it, the docs link to VB-Audio.
 - sounddevice and PortAudio: MIT.
-- RVC: the code is MIT, but voice models have their own terms, and imitating a real person's voice needs their
-  consent. The application loads only models the user chooses.
 
 ## Stages
 
@@ -133,11 +143,33 @@ Rejected: running the model inside Godot (no GPU runtime for it there); a cloud 
 | 7 | Sounds from events and Lua mixed into the voice output | 1, 2 | khgm9 |
 | 8 | Recording with sound from the same audio blocks | 2 | ksrnk |
 | 9 | Own DSP effects as a GDExtension (formant shift, robot) | 4 | — |
-| 10 | Voice replacement in `vtube-voice` | 1, 5 | — |
 
 Stages 1 and 2 give the first useful result: a cleaned or pitched voice in Zoom on Linux.
 
+## Measured in stage 0
+
+On Windows 11 with Godot 4.7.2, WASAPI at 48 kHz and a USB microphone. Linux is **not measured yet**: the same
+script has to run there before these numbers are used for PipeWire.
+
+- `AudioStreamMicrophone` in a muted bus gives the same samples as `get_input_frames` (correlation 1.00000,
+  gain 1.0000). The capture works on a muted bus.
+- Both read the microphone for 10 minutes: 28.80 million frames directly and 28.75 million from the bus, nothing
+  discarded, no silence. `VoiceAnalyzer` can stay on `get_input_frames`.
+- The bus is 43-47 ms behind `get_input_frames`, mostly the fixed delay inside `AudioStreamMicrophone`. The output
+  latency that Godot reports is 10 ms, a mix step is 512 frames (10.7 ms). The delay of the microphone and its
+  driver before that is not included: it needs an acoustic loop.
+- So about 45 ms of the 60 ms target are gone before the socket. The mouth hears the voice 45 ms earlier than
+  the listeners, which also gives the noise gate time to open.
+- Every stall of the mixer makes the bus later for good: 47 ms became 137, 417 and 1097 ms after stalls of 100, 300
+  and 700 ms. In the 10 minutes, with other tests running, 1.1 s of mixing was lost this way. The clocks differ by
+  about 27 ppm besides that. `AudioGraphRunner` compares both readings, plays the microphone up to 0.3% faster
+  to catch up, and starts its players anew above 60 ms.
+- Stopping an `AudioStreamMicrophone` closes the input for `get_input_frames` too, and only after it has faded
+  out. `Microphone` owns the input and opens it again.
+- The project mixes at 44.1 kHz by default when the driver does not choose the rate, so the blocks are resampled.
+
 ## Open questions
 
-- Is 10 ms the right block size for the socket, or does Godot's mix buffer force a larger one?
-- Should lip-sync read the dry voice or the processed one? Default: dry.
+- Is 10 ms the right block size for the socket, or does Godot's mix buffer force a larger one? Yes, 10 ms: the
+  mix step is 10.7 ms with WASAPI, and blocks leave in portions of one or two, once per frame of the application.
+- Should lip-sync read the dry voice or the processed one? Dry, from `get_input_frames`.

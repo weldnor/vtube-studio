@@ -5,7 +5,7 @@ extends VBoxContainer
 
 const FILTERS: Dictionary = {
 	"all": "All", "model": "Models", "avatar": "Avatars", "image": "Images", "script": "Scripts",
-	"unused": "Unused",
+	"sound": "Sounds", "unused": "Unused",
 }
 const PICTURE := Vector2(84, 64)
 const KIND_TITLES: Dictionary = {"model": "model", "avatar": "character", "image": "image"}
@@ -351,6 +351,11 @@ func _show_action(kind: String) -> void:
 	if kind == "script":
 		add_button.text = "Assign to %s" % _edit.owner_title()
 		add_button.disabled = _edit.scene == "" or not _edit.can_take(_edit.selected, selected)
+	elif kind == "sound":
+		add_button.disabled = true
+		add_button.tooltip_text = (
+			"Choose it in a Sound file node on Pipeline or in an action “Play a sound” on Events"
+		)
 	elif kind == "lut":
 		add_button.disabled = true
 		add_button.tooltip_text = "Choose it in a LUT node on Pipeline"

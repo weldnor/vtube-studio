@@ -7,7 +7,8 @@ extends RefCounted
 var path := ""
 ## One of `Assets.FILE_KINDS`.
 var kind := ""
-## The node, also for a value that an event gives to it.
+## The node, also for a value that an event gives to it. Then `param` is its parameter, and `field` is
+## empty; a file of the action itself has only `field`.
 var node := ""
 var param := ""
 var scene := ""
@@ -121,7 +122,11 @@ func full_title(model: ProjectModel) -> String:
 ## Puts another path into a copy of the state that this list was made from.
 func set_in(state: Dictionary, value: String) -> void:
 	if event != "":
-		ProjectModel.find_in(state["events"], event)["actions"][action]["values"][param] = value
+		var item: Dictionary = ProjectModel.find_in(state["events"], event)["actions"][action]
+		if field != "":
+			item[field] = value
+		else:
+			item["values"][param] = value
 	elif scene == "":
 		ProjectModel.find_in(state["nodes"], node)["params"][param] = value
 	elif object == "":
@@ -136,7 +141,14 @@ static func _add_actions(data: Dictionary, types: Dictionary, result: Array[Asse
 		return
 	for i: int in actions.size():
 		var item: Variant = actions[i]
-		if not item is Dictionary or not is_same(item.get("type"), "node"):
+		if not item is Dictionary or not EventRegistry.ACTIONS.has(item.get("type")):
+			continue
+		for usage in _in_fields(EventRegistry.ACTIONS[item["type"]]["fields"], item, false):
+			usage.event = data["id"]
+			usage.action = i
+			usage.place = "event '%s': action %d: '%s'" % [usage.event, i + 1, usage.field]
+			result.append(usage)
+		if item["type"] != "node":
 			continue
 		var target: Variant = item.get("node")
 		var values: Variant = item.get("values")

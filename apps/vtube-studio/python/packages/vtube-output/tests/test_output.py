@@ -32,7 +32,7 @@ class FakeSink:
         self.frames: list[tuple[float, int]] = []
         self.closed = False
 
-    def send(self, frame: Frame) -> None:
+    def send(self, frame: Frame, timestamp_us: int = 0) -> None:
         self.frames.append((time.perf_counter(), int(frame[0, 0, 0])))
 
     def close(self) -> None:
@@ -252,7 +252,7 @@ def test_broken_camera_is_reported_and_can_be_reopened(running: Running) -> None
     client.open()
     client.expect("ack")
 
-    def fail(frame: Frame) -> None:
+    def fail(frame: Frame, timestamp_us: int = 0) -> None:
         raise RuntimeError("device lost")
 
     running.sinks[0].send = fail  # type: ignore[method-assign]

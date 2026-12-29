@@ -44,8 +44,8 @@ The output MUST keep its buffer near its target over hours by dropping or repeat
 - **THEN** the measured voice delay changes by less than 20 ms
 
 ### Requirement: Privacy of the voice
-The microphone sound SHALL leave the application only while the "Virtual microphone" output or "Monitor" is on. The docs and the microphone setting MUST say when the sound is sent.
+The microphone sound SHALL leave the application only while the "Virtual microphone" output, "Monitor", "Listen" of a "Sound preview", a "Sound recording" or a video recording with sound is on, each turned on by the user. The docs and the microphone setting MUST say when the sound is sent.
 
 #### Scenario: Output off
-- **WHEN** the project has "Voice output" but the output is off and "Monitor" is off
+- **WHEN** the project has "Voice output" but none of these is on
 - **THEN** no sound is sent to any device

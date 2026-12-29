@@ -6,7 +6,7 @@ extends RefCounted
 const BLOCK := 1 << 20
 const TEMPORARY := ".tmp"
 ## Packing them again only takes time.
-const PACKED: Array[String] = ["png", "jpg", "jpeg", "webp"]
+const PACKED: Array[String] = ["png", "jpg", "jpeg", "webp", "ogg", "mp3"]
 
 
 ## One file of the archive.

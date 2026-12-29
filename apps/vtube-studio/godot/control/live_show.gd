@@ -7,6 +7,8 @@ extends Node
 signal shown_changed
 ## The global keys began or ceased to work, see `HotkeysLink`.
 signal hotkeys_changed
+## `sound_error` appeared or disappeared.
+signal sound_error_changed
 
 ## A text input, or a control that reads keys itself: events do not start while it has the focus.
 const TAKES_KEYS := "takes_keys"
@@ -27,10 +29,16 @@ var are_hands_watched := false
 ## The same for the voice: the microphone does not open for nothing.
 var is_voice_watched := false
 var microphone := Microphone.new()
+## The sound nodes. They work only while the sound goes somewhere.
+var sound := AudioGraphRunner.new()
+## Why the sound nodes do not work, for the user.
+var sound_error := ""
 
 var _session: Session
 var _ticked_at := 0.0
 var _load_errors: PackedStringArray = []  # those that were told
+var _sounding: Project  # the project that `sound` got, before the links
+var _linked := {}  # node id -> values of its links that `sound` got
 var _is_held := false  # errors in the project hold the last picture
 
 
@@ -41,6 +49,10 @@ func _init(session: Session) -> void:
 	events = EventHost.new(commands, tracking)
 	scripts = ScriptHost.new(commands, session.live.stage, tracking)
 	hotkeys.state_changed.connect(_on_hotkeys_state)
+	sound.microphone = microphone
+	sound.block_captured.connect(session.send_sound)
+	commands.sound_out = sound.play_sound
+	add_child(sound)
 
 
 func _ready() -> void:
@@ -84,6 +96,11 @@ func apply_events(project: Project) -> void:
 
 
 func clear() -> void:
+	sound.set_running(false, false)
+	sound.clear()
+	_sounding = null
+	_linked = {}
+	_set_sound_error("")
 	microphone.stop()
 	tracking.voice_error = ""
 	tracking.clear()
@@ -97,6 +114,7 @@ func clear() -> void:
 
 ## "Reset": everything as it is saved.
 func reset() -> void:
+	sound.stop_sounds()
 	events.reset()
 	scripts.reset()
 
@@ -109,6 +127,7 @@ func tick() -> void:
 	tracking.advance(_ticked_at)
 	_session.set_extra_analyses(_extra_analyses())
 	if _is_held:
+		run_sound()  # the sound goes on, and its output may be turned off
 		return
 	var signals := commands.take_signals()
 	links.tick(commands)
@@ -117,12 +136,46 @@ func tick() -> void:
 	for error in commands.flush(_show):
 		printerr("events: ", error)
 		events.note("Error", error)
+	run_sound()
 	_tell_load_errors()
+
+
+## The sound follows the project, its links and the switches of the virtual microphone and "Monitor".
+## Also called before a button of a sound node works: its node may be newer than the last tick.
+func run_sound() -> void:
+	if commands.base == null:
+		return
+	var project := commands.effective()
+	var output := project.find_type("AudioOutput")
+	var is_monitored: bool = output != null and output.params["monitor"]
+	var is_sent := output != null and _session.is_sending_sound()
+	var linked := {}
+	# The buttons of the nodes need the project also when nothing runs, the links do not.
+	if is_sent or is_monitored or sound.is_running():
+		for node: Project.GraphNodeData in project.nodes.values():
+			if not node.links.is_empty():
+				linked[node.id] = NodeLinks.values(node, tracking.number)
+	if not is_same(project, _sounding) or linked != _linked:
+		_sounding = project
+		_linked = linked
+		_set_sound_error(sound.apply(project if linked.is_empty() else project.changed(linked)))
+	sound.set_running(is_sent, is_monitored)
+
+
+func _set_sound_error(text: String) -> void:
+	if text == sound_error:
+		return
+	sound_error = text
+	if text != "":
+		printerr("sound: ", text)
+		events.note("Error", text)
+	sound_error_changed.emit()
 
 
 func _listen() -> void:
 	var is_wanted := (
 		is_voice_watched or _session.live.needs("voice") or scripts.reads_voice()
+		or sound.needs_voice()
 	)
 	var heard := microphone.poll(_ticked_at, is_wanted)
 	if not heard.is_empty():

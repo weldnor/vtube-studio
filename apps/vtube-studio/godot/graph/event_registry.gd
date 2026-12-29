@@ -60,6 +60,13 @@ const TRIGGERS: Dictionary = {
 		"analysis": "expression",
 		"fields": {"level": {"kind": "float", "default": 0.5, "min": 0.15, "max": 1.0}},
 	},
+	# Not from the tracker, see `Microphone`.
+	"voice":
+	{
+		"title": "Loud voice",
+		"analysis": "voice",
+		"fields": {"level": {"kind": "float", "default": 0.7, "min": 0.15, "max": 1.0}},
+	},
 	"gesture":
 	{
 		"title": "Gesture",
@@ -157,6 +164,18 @@ const ACTIONS: Dictionary = {
 		{
 			"node": {"kind": "node", "default": ""},
 			"muted": {"kind": "bool", "default": true},
+		},
+	},
+	"sound":
+	{
+		"title": "Play a sound",
+		"fields":
+		{
+			# An empty path is not chosen yet, and it is a mistake.
+			"file": {"kind": "sound", "default": ""},
+			"volume": {
+				"kind": "float", "default": 0.0, "min": -60.0, "max": 12.0, "title": "Volume, dB",
+			},
 		},
 	},
 	"signal": {"title": "Send a signal", "fields": {"name": {"kind": "text", "default": "signal"}}},

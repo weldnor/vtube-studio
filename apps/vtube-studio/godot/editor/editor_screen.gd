@@ -42,6 +42,11 @@ var cleaned := AppTheme.label("", 13, 400, AppTheme.LIVE_TEXT)
 var notice := NoticeCard.new()
 var eyedropper := Eyedropper.new()
 var import_card := ImportCard.new()
+## The buttons of the sound nodes.
+var sounds := SoundNodes.new(graph, model)
+## Where the user holds the mouse, in points of the graph. Godot asks the system for it, so it is right also
+## while files are dragged and the window hears no moves.
+var pointer: Callable = graph.get_local_mouse_position
 
 var _session: Session
 ## The name of the project, with a menu.
@@ -60,6 +65,7 @@ var _next_stats_ms := 0
 var _question: AcceptDialog  # about a file whose name is taken
 var _dropped: Array[ProjectFiles.Item] = []  # the files that came last from the file manager
 var _skipped_files: PackedStringArray = []  # that came with them
+var _skipped_reason := ""  # empty: a scene does not take them
 var _skipped: Dictionary = {}  # node id -> error, the running graph works without these nodes
 var _failed_node := ""  # the node with the last error of the running graph
 
@@ -68,6 +74,9 @@ func _init(session: Session) -> void:
 	_session = session
 	live_show = LiveShow.new(session)
 	add_child(live_show)
+	add_child(sounds)
+	sounds.folder = func() -> String: return session.captures_folder
+	session.project_closed.connect(sounds.forget)  # before `LiveShow` stops the sound
 	scene = SceneEditor.new(model, live_show.scripts, live_show.tracking)
 	events = EventsEditor.new(model, live_show.events)
 	events_side = EventsSide.new(model, live_show)
@@ -94,6 +103,10 @@ func _init(session: Session) -> void:
 
 
 func _ready() -> void:
+	sounds.update = live_show.run_sound
+	sounds.start(live_show.sound)
+	sounds.files_added.connect(func(items: Array[ProjectFiles.Item]) -> void: _dropped = items)
+	sounds.recorded.connect(func(path: String) -> void: captures.show_captured(path, ""))
 	model.opened.connect(live_show.clear)  # also when it is the same file again
 	model.opened.connect(scene.code.clear)
 	scene.code.unsaved_changed.connect(_show_state)
@@ -119,6 +132,7 @@ func _ready() -> void:
 			cleaned.text = text + " Undo brings everything back."
 			cleaned.visible = true
 	)
+	graph.tracking = live_show.tracking
 	graph.edit(model)
 	# After the graph has made its nodes: the running passes may already have pictures for them.
 	model.graph_changed.connect(_show_picture)
@@ -135,6 +149,7 @@ func _ready() -> void:
 	events.edit_started.connect(graph.follow_drag)
 	events.selection_changed.connect(func() -> void: events_side.show_event(events.selected))
 	live_show.shown_changed.connect(_show_picture)
+	live_show.sound_error_changed.connect(_show_output.bind(Session.VIRTUAL_MICROPHONE))
 	live_show.hotkeys_changed.connect(events_side.show_hotkeys)
 	_session.packet_received.connect(scene.receive)
 	scene.tracking_panel.watched_changed.connect(
@@ -266,9 +281,12 @@ func show_stats(stats: Dictionary) -> void:
 	_overlay.text = performance.summary.text
 
 
-## Files from the file manager. They become objects of the scene that is shown.
+## Files from the file manager. They become objects of the scene that is shown, sounds become nodes of the
+## graph.
 func drop_files(paths: PackedStringArray) -> void:
 	if not is_visible_in_tree():
+		return
+	if graph.visible and _drop_sounds(paths):
 		return
 	if not scene.visible:
 		import_card.show_message("Open the “Scene” tab to add files.", false)
@@ -278,8 +296,9 @@ func drop_files(paths: PackedStringArray) -> void:
 		return
 	var fits: PackedStringArray = []
 	_skipped_files.clear()
+	_skipped_reason = ""
 	for path in paths:
-		if Assets.kind_of(path) in ["", "lut"]:
+		if Assets.kind_of(path) in ["", "lut", "sound"]:
 			_skipped_files.append(path.get_file())
 		else:
 			fits.append(path)
@@ -291,15 +310,43 @@ func drop_files(paths: PackedStringArray) -> void:
 	)
 
 
+## Returns false when there are no sounds among the files.
+func _drop_sounds(paths: PackedStringArray) -> bool:
+	var found: PackedStringArray = []
+	var others: PackedStringArray = []
+	for path in paths:
+		if Assets.kind_of(path) == "sound":
+			found.append(path)
+		else:
+			others.append(path.get_file())
+	if found.is_empty():
+		return false
+	_skipped_files = others
+	_skipped_reason = "open the “Scene” tab to add other files."
+	var at: Vector2 = pointer.call()
+	if not Rect2(Vector2.ZERO, graph.size).has_point(at):
+		at = graph.size / 2.0
+	sounds.add_files(found, graph.to_graph(at))
+	return true
+
+
 func _skipped_text() -> String:
 	if _skipped_files.is_empty():
 		return ""
+	return "Skipped %s: %s" % [
+		_names(_skipped_files), _skipped_reason if _skipped_reason != "" else _scene_formats()
+	]
+
+
+func _scene_formats() -> String:
 	var extensions: PackedStringArray = []
 	for kind: String in ["model", "avatar", "image", "script"]:
 		extensions.append_array(PackedStringArray(Assets.extensions_of(kind)))
-	return "Skipped %s: the format is not supported. A scene takes .%s." % [
-		_names(_skipped_files), ", .".join(extensions)
-	]
+	var text := "the format is not supported. A scene takes .%s." % ", .".join(extensions)
+	for file in _skipped_files:
+		if Assets.kind_of(file) == "sound":
+			return text + " Drop sounds on the “Pipeline” tab."
+	return text
 
 
 ## "a.glb, b.png and c.png"
@@ -417,7 +464,7 @@ func _run() -> void:
 	var error := live_show.apply(model.working)
 	if _output_node() == "":
 		# Also when other errors hold the last picture: nothing says any more what to send.
-		_session.stop_everything()
+		_session.stop_picture()
 	for id: String in _skipped:
 		graph.set_runtime_error(id, "")
 	_skipped = _session.live.skipped
@@ -460,14 +507,14 @@ func _show_state() -> void:
 	frame.refresh()
 	var shown := model.output_format()
 	format.show_format(shown.size, int(shown.fps))
-	outputs.show_available(_output_node() != "")
+	outputs.show_available(_output_node() != "", _node_of("AudioOutput") != "")
 	for id: String in outputs.rows:
 		_show_output(id)
 	var is_on := not _session.enabled_outputs().is_empty()
 	start_button.text = "Stop all" if is_on else "Start all"
 	start_button.theme_type_variation = "StopButton" if is_on else "PrimaryButton"
-	start_button.disabled = _output_node() == ""
-	captures.show_available(_output_node() != "")
+	start_button.disabled = _output_node() == "" and _node_of("AudioOutput") == ""
+	captures.show_available(_output_node() != "", _node_of("AudioOutput") != "")
 	_show_recording()
 	_show_note()
 
@@ -556,6 +603,12 @@ func _on_output_changed(_id: String) -> void:
 
 func _show_output(id: String) -> void:
 	outputs.show_output(id, _session.output(id))
+	if id == Session.VIRTUAL_MICROPHONE:
+		var sound := _node_of("AudioOutput")
+		if graph.views.has(sound):
+			var lines: PackedStringArray = [live_show.sound_error, _session.output(id).error]
+			graph.set_runtime_error(sound, "\n".join(lines).strip_edges())
+		return
 	var node := _output_node()
 	if not graph.views.has(node):
 		return
@@ -563,6 +616,8 @@ func _show_output(id: String) -> void:
 	var states: PackedStringArray = []
 	var errors: PackedStringArray = []
 	for each: String in Session.OUTPUTS:
+		if each == Session.VIRTUAL_MICROPHONE:
+			continue
 		var output := _session.output(each)
 		states.append("%s: %s" % [Session.OUTPUTS[each], OutputsPanel.STATE_TEXTS[output.state]])
 		if output.error != "":
@@ -573,8 +628,13 @@ func _show_output(id: String) -> void:
 
 ## Id of the `Output` node, or an empty string.
 func _output_node() -> String:
+	return _node_of("Output")
+
+
+## Id of the first node of the type, or an empty string.
+func _node_of(type: String) -> String:
 	for id in model.node_ids():
-		if model.node_type(id) == "Output":
+		if model.node_type(id) == type:
 			return id
 	return ""
 

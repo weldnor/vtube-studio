@@ -20,10 +20,14 @@ from vtube_protocol import (
     prefer_low_latency,
     read_packet,
     summarize_ms,
+    unpack_audio,
     unpack_control,
 )
 
-from .sinks import HOST, Frame, Mode, OutputError, Sink, VirtualCamera
+from .audio_buffer import CHANNELS, Samples
+from .audio_device import AudioDevice, open_audio_device
+from .audio_output import AudioChannel, AudioMode
+from .sinks import HOST, Frame, Mode, OutputError, Sink, SoundSink, VirtualCamera
 
 log = logging.getLogger("vtube.output")
 
@@ -68,6 +72,7 @@ class Channel:
         self._mode: Mode | None = None
         self._latest: tuple[Frame, int] | None = None
         self._transfer: list[float] = []
+        self._listener: SoundSink | None = None  # the open sink, when it takes sound
         self._thread = threading.Thread(target=self._run, name=f"output-{output_id}", daemon=True)
         self._thread.start()
 
@@ -88,6 +93,11 @@ class Channel:
                 return  # a frame from before the settings changed
             self._transfer.append(transfer_us)
             self._latest = (frame, timestamp_us)
+
+    def hear(self, samples: Samples, timestamp_us: int, sequence: int) -> None:
+        listener = self._listener
+        if listener is not None:
+            listener.hear(samples, timestamp_us, sequence)
 
     def stop(self) -> None:
         with self._condition:
@@ -136,6 +146,7 @@ class Channel:
                 self._close(sink)
 
     def _close(self, sink: Sink) -> None:
+        self._listener = None
         try:
             sink.close()
         except Exception:
@@ -159,6 +170,7 @@ class Channel:
             log.exception("cannot open output '%s'", self.id)
             self._fail(f"{_kind(mode)}_unavailable", f"Cannot open the {_title(mode)}: {error}")
             return None
+        self._listener = sink if mode.has_sound and isinstance(sink, SoundSink) else None
         log.info("output '%s': '%s', %dx%d at %g FPS", self.id, sink.name, *_mode_tuple(mode))
         return sink
 
@@ -205,7 +217,7 @@ class Channel:
             if latest is not None:
                 frame, last_timestamp = latest
             if frame is not None:
-                sink.send(frame)
+                sink.send(frame, max(last_timestamp, 0))
             if sink.is_watched != was_watched:
                 was_watched = sink.is_watched
                 self._reply({"type": "watched", "output": self.id, "watched": was_watched})
@@ -236,16 +248,23 @@ class Channel:
 
 
 class Output:
-    """The TCP side: opens, closes and feeds the channels as Godot asks."""
+    """The TCP side: opens, closes and feeds the channels as Godot asks. Sound goes to every open
+    audio output and to a recording that asked for it."""
 
-    def __init__(self, port: int, create_sink: Callable[[Mode], Sink] = VirtualCamera) -> None:
+    def __init__(
+        self,
+        port: int,
+        create_sink: Callable[[Mode], Sink] = VirtualCamera,
+        open_audio: Callable[[str], AudioDevice] = open_audio_device,
+    ) -> None:
         self._create_sink = create_sink
+        self._open_audio = open_audio
         self._listener = socket.create_server((HOST, port))
         self.port = int(self._listener.getsockname()[1])
         self._stopped = threading.Event()
         self._client: socket.socket | None = None
         self._send_lock = threading.Lock()  # channels reply from their own threads
-        self._channels: dict[str, Channel] = {}
+        self._channels: dict[str, Channel | AudioChannel] = {}
 
     def run(self) -> None:
         """Open outputs outlive the connection: Godot may restart meanwhile."""
@@ -319,8 +338,18 @@ class Output:
                 pixels = np.frombuffer(payload, np.uint8)
                 frame = pixels.reshape(header.height, header.width, channels)
                 for output_id in sent.get("outputs", []):
-                    if channel := self._channels.get(output_id):
+                    channel = self._channels.get(output_id)
+                    if isinstance(channel, Channel):
                         channel.submit(frame, header.timestamp_us, now_us() - sent["time_us"])
+            elif header.type is PacketType.AUDIO:
+                samples = unpack_audio(header, payload)
+                if header.width != CHANNELS:
+                    raise ProtocolError(f"sound has {header.width} channels, expected {CHANNELS}")
+                for listener in list(self._channels.values()):
+                    if isinstance(listener, AudioChannel):
+                        listener.submit(samples, header.timestamp_us)
+                    else:
+                        listener.hear(samples, header.timestamp_us, header.frame_id)
             elif header.type is PacketType.CONTROL:
                 message = unpack_control(payload)
                 if message.get("type") == "sent":
@@ -333,7 +362,17 @@ class Output:
         try:
             if not isinstance(output_id, str) or not output_id:
                 raise ValueError("'output' must be the id of an output node")
-            mode = Mode.from_control(message) if message["type"] == "open" else None
+            is_audio = message.get("kind") == "audio"
+            channel = self._channels.get(output_id)
+            if message["type"] == "close":
+                self._close(output_id, channel)
+                return
+            if channel and isinstance(channel, AudioChannel) != is_audio:
+                raise ValueError(f"'{output_id}' is an output of another kind")
+            if is_audio:
+                sound = AudioMode.from_control(message)
+            else:
+                mode = Mode.from_control(message)
         except ValueError as error:
             self._control(
                 {
@@ -344,11 +383,22 @@ class Output:
                 }
             )
             return
-        channel = self._channels.get(output_id)
-        if channel is None:
-            channel = Channel(output_id, self._create_sink, self._control)
-            self._channels[output_id] = channel
-        channel.request(mode)
+        if is_audio:
+            if not isinstance(channel, AudioChannel):
+                channel = AudioChannel(output_id, self._open_audio, self._control)
+                self._channels[output_id] = channel
+            channel.request(sound)
+        else:
+            if not isinstance(channel, Channel):
+                channel = Channel(output_id, self._create_sink, self._control)
+                self._channels[output_id] = channel
+            channel.request(mode)
+
+    def _close(self, output_id: str, channel: Channel | AudioChannel | None) -> None:
+        if channel:
+            channel.request(None)
+        else:
+            self._control({"type": "ack", "of": "close", "output": output_id})
 
 
 def _mode_tuple(mode: Mode) -> tuple[int, int, float]:

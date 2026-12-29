@@ -4,6 +4,8 @@ extends VBoxContainer
 
 signal output_toggled(id: String, on: bool)
 signal retry_requested(id: String)
+## In ms, or `Session.AUTO_DELAY`.
+signal audio_delay_chosen(delay: float)
 
 const STATE_TEXTS: Dictionary = {
 	Session.OutputState.OFF: "Off",
@@ -15,6 +17,15 @@ const STATE_TEXTS: Dictionary = {
 const HINTS: Dictionary = {
 	Session.BROWSER_SOURCE:
 	"Keeps transparent places. In OBS, add a Browser source with the link of this output.",
+	Session.VIRTUAL_MICROPHONE:
+	"Sends the sound of the Voice output node, also your voice, while it is on. In Zoom, choose the microphone named above.",
+}
+
+## Pages of the programs that an output may need -> the button in its error. The output process puts the
+## address into the error only when the program is missing, see `INSTRUCTIONS` in audio_device.py.
+const PAGES: Dictionary = {
+	"https://vb-audio.com/Cable/": "Open the VB-CABLE page",
+	"https://existential.audio/blackhole/": "Open the BlackHole page",
 }
 
 
@@ -28,11 +39,14 @@ class Row:
 	var copy := Button.new()
 
 
+## Of the virtual microphone, so that the voice matches the lips.
+var delay_field := SpinBox.new()
+var auto_delay := CheckBox.new()
 ## Id from `Session.OUTPUTS` -> Row.
 var rows: Dictionary = {}
 
 var _empty := AppTheme.label(
-	"Add an Output node to send the picture to other applications.", 14, 400, AppTheme.TEXT_DIM
+	"Add an Output or a Voice output node to send the picture or the sound to other applications.", 14, 400, AppTheme.TEXT_DIM
 )
 
 
@@ -43,13 +57,23 @@ func _init() -> void:
 	add_child(_empty)
 	for id: String in Session.OUTPUTS:
 		rows[id] = _create_row(id)
+	_add_delay(rows[Session.VIRTUAL_MICROPHONE])
 
 
-## Without a picture, that is without an `Output` node, nothing can be turned on.
-func show_available(has_picture: bool) -> void:
-	_empty.visible = not has_picture
-	for row: Row in rows.values():
-		row.switch.disabled = not has_picture
+## Without its node, `Output` or `AudioOutput`, an output cannot be turned on.
+func show_available(has_picture: bool, has_sound: bool) -> void:
+	_empty.visible = not has_picture and not has_sound
+	for id: String in rows:
+		rows[id].switch.disabled = not (has_sound if id == Session.VIRTUAL_MICROPHONE else has_picture)
+
+
+## `measured` is the one that "Automatic" takes.
+func show_audio_delay(chosen: float, measured: float) -> void:
+	var is_auto := chosen < 0.0
+	auto_delay.set_pressed_no_signal(is_auto)
+	auto_delay.text = "Automatic (%d ms)" % roundi(measured)
+	delay_field.editable = not is_auto
+	delay_field.set_value_no_signal(measured if is_auto else chosen)
 
 
 func show_output(id: String, output: Session.Output) -> void:
@@ -66,6 +90,32 @@ func show_output(id: String, output: Session.Output) -> void:
 	row.copy.visible = row.device.visible and id == Session.BROWSER_SOURCE
 	row.card.visible = output.error != ""
 	row.card.show_notice("%s doesn't work" % Session.OUTPUTS[id], output.error)
+	var page := ""
+	for address: String in PAGES:
+		if id == Session.VIRTUAL_MICROPHONE and address in output.error:
+			page = address
+	row.card.show_page(page, PAGES.get(page, ""))
+
+
+func _add_delay(row: Row) -> void:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 12)
+	var title := AppTheme.label("Audio delay", 13)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(title)
+	auto_delay.tooltip_text = "The time that the picture takes longer than the sound"
+	auto_delay.toggled.connect(
+		func(is_auto: bool) -> void:
+			audio_delay_chosen.emit(Session.AUTO_DELAY if is_auto else delay_field.value)
+	)
+	line.add_child(auto_delay)
+	delay_field.max_value = Session.MAX_AUDIO_DELAY_MS
+	delay_field.suffix = "ms"
+	delay_field.value_changed.connect(func(value: float) -> void: audio_delay_chosen.emit(value))
+	line.add_child(delay_field)
+	row.add_child(line)
+	row.move_child(line, -2)  # above the border
+	show_audio_delay(Session.AUTO_DELAY, 0.0)
 
 
 func _create_row(id: String) -> Row:

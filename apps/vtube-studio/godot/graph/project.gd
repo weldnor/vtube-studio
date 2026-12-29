@@ -10,6 +10,8 @@ class GraphNodeData:
 	var params: Dictionary
 	## Input port name -> [source node id, source port name].
 	var inputs: Dictionary = {}
+	## What the numbers follow, see `NodeLinks`. Only sound nodes have links.
+	var links: Array = []
 	var muted := false
 
 
@@ -168,6 +170,7 @@ func changed(values: Dictionary) -> Project:
 			copy.id = node.id
 			copy.type = node.type
 			copy.inputs = node.inputs
+			copy.links = node.links
 			copy.params = node.params.merged(values[node.id], true)
 			copy.params.erase("")
 			copy.muted = values[node.id].get("", node.muted)
@@ -201,11 +204,44 @@ func images() -> Array:
 	return result
 
 
-## Two projects with the same structure differ only in parameters, so they can share passes.
+## Two projects with the same structure differ only in parameters, so they can share passes. Sound does
+## not count, see `audio_structure`.
 func structure() -> Dictionary:
 	var result := {"size": size}
 	for node: GraphNodeData in nodes.values():
-		result[node.id] = [node.type, node.inputs, node.muted]
+		if not NodeRegistry.is_audio(node.type):
+			result[node.id] = [node.type, node.inputs, node.muted]
+	return result
+
+
+## The same for the sound: only nodes that somebody can hear or record, see `_audio_nodes`.
+func audio_structure() -> Dictionary:
+	var result := {}
+	for id: String in _audio_nodes():
+		var node: GraphNodeData = nodes[id]
+		result[id] = [node.type, node.inputs, node.muted]
+	return result
+
+
+func has_audio_output() -> bool:
+	return find_type("AudioOutput") != null
+
+
+## Ids of the places where the sound goes and of everything that they hear, also of muted nodes on the
+## way. The user can listen at a preview and record at a recorder without `AudioOutput`.
+func _audio_nodes() -> Dictionary:
+	var result := {}
+	var queue: Array[GraphNodeData] = []
+	for node: GraphNodeData in nodes.values():
+		if node.type in ["AudioOutput", "AudioPreview", "AudioRecorder"]:
+			queue.append(node)
+	while not queue.is_empty():
+		var node: GraphNodeData = queue.pop_back()
+		if result.has(node.id):
+			continue
+		result[node.id] = true
+		for port: String in node.inputs:
+			queue.append(nodes[node.inputs[port][0]])
 	return result
 
 
@@ -261,10 +297,11 @@ static func _needs_hands(scene: Dictionary) -> bool:
 ## What the tracker has to compute for this graph and its events, and "voice" for the microphone.
 func analyses() -> PackedStringArray:
 	var result := kept_analyses.duplicate()
-	if find_type("CameraSource") != null:
-		for analysis in EventRegistry.analyses(events):
-			if analysis not in result:
-				result.append(analysis)
+	# Without a camera there is no tracker, but the microphone hears anyway.
+	var has_camera := find_type("CameraSource") != null
+	for analysis in EventRegistry.analyses(events):
+		if analysis not in result and (has_camera or analysis == "voice"):
+			result.append(analysis)
 	var used := used_nodes()
 	for node: GraphNodeData in nodes.values():
 		if not used.has(node.id):
@@ -287,4 +324,11 @@ func analyses() -> PackedStringArray:
 				continue
 		if analysis != "" and analysis not in result:
 			result.append(analysis)
+	for id: String in _audio_nodes():
+		if nodes[id].muted:
+			continue
+		for linked in Tracking.analyses(NodeLinks.channels(nodes[id].links)):
+			# The microphone waits until somebody hears the sound, see `AudioGraphRunner.needs_voice`.
+			if linked not in result and linked != "voice":
+				result.append(linked)
 	return result

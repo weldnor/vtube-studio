@@ -1,6 +1,8 @@
 extends AppCase
 ## The whole application window against a fake tracker and a fake output.
 
+const Files := preload("res://tests/test_project_files.gd")
+
 
 func test_templates_are_valid_projects() -> void:
 	await start()
@@ -698,6 +700,40 @@ func test_settings_window() -> void:
 	stop()
 
 
+func test_microphone_is_chosen_in_the_node() -> void:
+	await start()
+	await create("Voice", "camera-only")
+	var model := app.editor.model
+	var id := model.add_node("AudioMicrophone", Vector2(300, 0))
+	await frames(3)
+	var list: MicrophoneList = app.editor.graph.views[id].microphones
+	check_eq(list.text, "System default", "the microphone of the system")
+	for i in list.item_count:
+		if list.get_item_metadata(i) == Microphone.OFF:
+			list.select(i)
+			list.item_selected.emit(i)
+			break
+	check_eq(app.settings.get_value("microphone"), Microphone.OFF, "saved in the settings")
+	check_eq(app.editor.live_show.microphone.choice, Microphone.OFF, "at once")
+
+	app.show_settings()
+	var window := await settings_window()
+	check_eq((window.controls["microphone"] as OptionButton).text, "Off", "the settings show it")
+	window.commit("microphone", "Unplugged")
+	check_eq(list.text, "Unplugged (not connected)", "the node follows the settings")
+	window.close()
+	list.get_popup().about_to_popup.emit()
+	check_eq(list.text, "Unplugged (not connected)", "opening the list keeps the choice")
+
+	model.undo()
+	await frames(3)
+	check_eq(app.settings.get_value("microphone"), "Unplugged", "not in the history of the project")
+	model.redo()
+	await frames(3)
+	check_eq(app.editor.graph.views[id].microphones.text, "Unplugged (not connected)", "a new node")
+	stop()
+
+
 func test_settings_take_effect() -> void:
 	await start()
 	var path := await create("Call")
@@ -878,13 +914,16 @@ func test_drop_files() -> void:
 
 	editor.show_tab(EditorScreen.Tab.SCENE)
 	var count := objects().size()
-	await drop([logo, folder.path_join("song.mp3"), tree_file])
+	var song := Files.tone(folder.path_join("My files/song.wav"))
+	await drop([logo, song, tree_file])
 	await imported()
 	check_eq(objects().size(), count + 2, "two objects")
 	var text := editor.model.to_text()
 	check("\"assets/λογο 1.png\"" in text and "\"assets/tree.glb\"" in text, "relative paths")
 	check("Added λογο 1.png and tree.glb. Copied to assets/." in card.text(), card.text())
-	check("song.mp3" in card.text() and ".vrm" in card.text(), "the skipped file: %s" % card.text())
+	check("song.wav" in card.text() and ".vrm" in card.text(), "the skipped file: %s" % card.text())
+	check("“Pipeline”" in card.text(), "where sounds go: %s" % card.text())
+	check(not FileAccess.file_exists(path.get_base_dir().path_join("assets/song.wav")), "not copied")
 	check(card.undo.is_visible_in_tree(), "Undo in the message")
 	card.undo.pressed.emit()
 	await frames(3)
@@ -898,7 +937,7 @@ func test_drop_files() -> void:
 	editor.scene.edit.add("light")
 	await frames(3)
 	check(not card.visible, "a new edit hides the message")
-	await drop([folder.path_join("song.mp3")])
+	await drop([folder.path_join("notes.txt")])
 	check(card.visible and not card.undo.visible, "only an unsupported file")
 
 	for id in editor.model.node_ids():
@@ -911,6 +950,126 @@ func test_drop_files() -> void:
 	before = editor.model.to_text()
 	await drop([logo])
 	check("scene first" in card.text() and editor.model.to_text() == before, "no scene: %s" % card.text())
+	stop()
+
+
+func sound_ids() -> Array:
+	return Array(app.editor.model.node_ids()).filter(
+		func(id: String) -> bool: return app.editor.model.node_type(id) == "AudioFile"
+	)
+
+
+func test_drop_sounds() -> void:
+	await start()
+	var path := await create("Sounds", "new-year")
+	var editor := app.editor
+	var model := editor.model
+	var card := editor.import_card
+	var bell := Files.tone(folder.path_join("My files/bell.wav"), 0.2)
+	var gong := Files.tone(folder.path_join("My files/gong.wav"), 0.3, 0.3)
+	var logo := picture("My files/logo.png")
+	var before := model.to_text()
+	var at: Array[Vector2] = [Vector2(200, 150)]  # a point of the graph
+	editor.pointer = func() -> Vector2: return at[0]
+	await drop([bell, logo, gong])
+	await imported()
+	var ids := sound_ids()
+	check_eq(ids.size(), 2, "a node for each sound")
+	if ids.size() == 2:
+		check_eq(model.param(ids[0], "file"), "assets/bell.wav", "the first file")
+		check_eq(model.param(ids[1], "file"), "assets/gong.wav", "the second file")
+		var place := model.node_position(ids[0])
+		check(place.distance_to(editor.graph.to_graph(at[0])) < 2.0, "at the pointer: %s" % place)
+		var views := editor.graph.views
+		check(
+			not Rect2(views[ids[0]].position_offset, views[ids[0]].size).intersects(
+				Rect2(views[ids[1]].position_offset, views[ids[1]].size)
+			), "one below the other"
+		)
+	check("Added bell.wav and gong.wav. Copied to assets/." in card.text(), card.text())
+	check("logo.png" in card.text() and "Scene" in card.text(), "the other file: %s" % card.text())
+	model.undo()
+	check_eq(model.to_text(), before, "one step of the history")
+	model.redo()
+	await frames(3)
+
+	at[0] = (
+		(editor.graph.views[ids[0]].position_offset + Vector2(20, 60)) * editor.graph.zoom
+		- editor.graph.scroll_offset
+	)
+	before = model.to_text()
+	await drop([gong])
+	await imported()
+	check_eq(sound_ids(), ids, "no new node")
+	check_eq(model.param(ids[0], "file"), "assets/gong.wav", "the file is replaced")
+	model.undo()
+	check_eq(model.to_text(), before, "one step too")
+
+	at[0] = Vector2(-500, -500)
+	await drop([bell])
+	await imported()
+	check_eq(sound_ids().size(), 3, "a wrong pointer")
+	var middle := editor.graph.to_graph(editor.graph.size / 2.0)
+	check(model.node_position(sound_ids()[-1]).distance_to(middle) < 2.0, "in the middle")
+	stop()
+
+
+## The real buttons with the real sound. The source is a file, so no microphone opens.
+func test_sound_nodes_play_listen_and_record() -> void:
+	await start()
+	await create("Sounds", "camera-only")
+	var editor := app.editor
+	var model := editor.model
+	var sound := editor.live_show.sound
+	editor.pointer = func() -> Vector2: return Vector2(200, 150)
+	var tones: PackedStringArray = [Files.tone(folder.path_join("My files/tone 1.wav"), 0.5)]
+	for name: String in ["beep.mp3", "beep.ogg"]:
+		var path := folder.path_join("My files/" + name)
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_buffer(FileAccess.get_file_as_bytes("res://tests/sounds/" + name))
+		file.close()
+		tones.append(path)
+	for path in tones:
+		await drop([path])
+		await imported()
+		var id: String = sound_ids()[-1]
+		model.set_param(id, "loop", true)
+		var look := model.add_node("AudioPreview", Vector2(300, 0))
+		var take := model.add_node("AudioRecorder", Vector2(600, 0))
+		model.connect_ports(id, "audio", look, "audio")
+		model.connect_ports(look, "audio", take, "audio")
+		await frames(3)
+		check_eq(Array(model.errors), [], "correct")
+		var views := editor.graph.views
+		var name := path.get_file()
+		views[look].sound_panel.button.pressed.emit()
+		views[id].sound_panel.button.pressed.emit()
+		check(await until(func() -> bool: return sound.levels().get(look, -INF) > -40.0), "%s sounds" % name)
+		check_eq(views[look].sound_panel.button.text, "Stop listening", "it is on")
+		views[look].sound_panel.button.pressed.emit()
+		check_eq(sound.listening, [] as Array[String], "it is off")
+		views[take].sound_panel.button.pressed.emit()
+		check(await until(func() -> bool: return sound.recorded_s(take) > 0.3), "%s is recorded" % name)
+		views[take].sound_panel.button.pressed.emit()
+		views[id].sound_panel.button.pressed.emit()
+		await frames(3)
+		check_eq(views[take].error_text(), "", "no error")
+		var count := sound_ids().size()
+		views[take].sound_panel.use_take.pressed.emit()
+		await imported()
+		check_eq(sound_ids().size(), count + 1, "the take is a node")
+		var stream := SoundFiles.read(model.files.resolve(model.param(sound_ids()[-1], "file")))
+		check(stream != null and stream.get_length() > 0.2, "with sound")
+		check(not sound.is_running(), "all is off")
+	check(not editor.live_show.microphone.is_on, "no microphone")
+
+	# A node without an input is an error, so the new nodes do not get to the runner.
+	model.add_node("AudioPreview", Vector2(900, 0))
+	var late := model.add_node("AudioPreview", Vector2(900, 300))
+	model.connect_ports(sound_ids()[0], "audio", late, "audio")
+	await frames(3)
+	editor.graph.views[late].sound_panel.button.pressed.emit()
+	check_eq(editor.graph.views[late].error_text(), SoundNodes.NOT_YET, "why it is silent")
 	stop()
 
 

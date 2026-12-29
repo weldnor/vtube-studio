@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # CI checks, see .github/workflows/ci.yml. Needs uv; for Godot steps also `godot`, its export
-# templates and xvfb.
-# Usage: apps/vtube-studio/scripts/ci.sh [python|godot|export ...], everything by default.
+# templates and xvfb, for the native step Rust. The library of the voice effects is optional, unless
+# VTUBE_NATIVE=1: then the tests and the export fail without it.
+# Usage: apps/vtube-studio/scripts/ci.sh [python|native|godot|export ...], everything by default.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -23,6 +24,10 @@ for label in ['', ' with low latency']:
     popd
 }
 
+check_native() {
+    bash native/build.sh test
+}
+
 import_godot() {
     godot --headless --path godot --import
 }
@@ -35,6 +40,12 @@ check_godot() {
 }
 
 export_godot() {
+    local libraries=godot/addons/voice_dsp/bin
+    if [ "${VTUBE_NATIVE:-}" = 1 ]; then
+        test -s "$libraries/libvoice_dsp.linux.x86_64.so"
+        test -s "$libraries/voice_dsp.windows.x86_64.dll"
+        test -s "$libraries/libvoice_dsp.macos.universal.dylib"
+    fi
     import_godot
     mkdir -p godot/export/{linux,windows,macos}
     godot --headless --path godot --export-release Linux export/linux/vtube-studio.x86_64
@@ -44,14 +55,21 @@ export_godot() {
     test -s godot/export/linux/vtube-studio.x86_64
     test -s godot/export/windows/vtube-studio.exe
     test -s godot/export/macos/vtube-studio.zip
+    if [ "${VTUBE_NATIVE:-}" = 1 ]; then
+        test -s godot/export/linux/libvoice_dsp.linux.x86_64.so
+        test -s godot/export/windows/voice_dsp.windows.x86_64.dll
+        # Not `grep -q`: it would stop unzip early, which is an error with pipefail.
+        unzip -l godot/export/macos/vtube-studio.zip | grep libvoice_dsp.macos.universal.dylib
+    fi
 }
 
 for step in "${@:-all}"; do
     case "$step" in
         python) check_python ;;
+        native) check_native ;;
         godot) check_godot ;;
         export) export_godot ;;
-        all) check_python; check_godot; export_godot ;;
+        all) check_python; check_native; check_godot; export_godot ;;
         *) echo "unknown step: $step" >&2; exit 2 ;;
     esac
 done

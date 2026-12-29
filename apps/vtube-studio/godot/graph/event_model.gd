@@ -180,7 +180,7 @@ func set_action_value(id: String, index: int, field: String, new_value: Variant)
 	var item: Dictionary = actions(id)[index].duplicate(true)
 	var fields: Dictionary = EventRegistry.ACTIONS[item["type"]]["fields"]
 	var spec: Dictionary = fields[field]
-	if spec["kind"] in ["bool", "text"]:
+	if spec["kind"] in ["bool", "text", "float"] or spec["kind"] in Assets.FILE_KINDS:
 		var error := ParamSpec.check(spec, new_value)
 		if error != "":
 			return error

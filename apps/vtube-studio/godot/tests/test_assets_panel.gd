@@ -69,6 +69,18 @@ func test_list_filter_and_search() -> void:
 	close()
 
 
+func test_a_sound() -> void:
+	await open()
+	preload("res://tests/test_project_files.gd").tone(at("assets/bell.wav"))
+	panel.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_IN)
+	await frames()
+	panel.filters["sound"].pressed.emit()
+	check_eq(own(), ["assets/bell.wav"], "the filter")
+	panel.select("assets/bell.wav")
+	check(panel.add_button.disabled, "it cannot be added to a scene")
+	close()
+
+
 func test_empty_project() -> void:
 	await super.open()
 	panel = editor.assets

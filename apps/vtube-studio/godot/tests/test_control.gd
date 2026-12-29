@@ -268,3 +268,27 @@ func test_server() -> void:
 	check(is_same(model.state(), before), "and changes nothing")
 	server.free()
 	model.free()
+
+
+func test_sound_nodes() -> void:
+	start()
+	var follow := {"field": "semitones", "channel": "smile", "from": [0, 1], "to": [0, 4]}
+	var pitch: String = run("add_node", {
+		"type": "AudioPitchShift", "params": {"semitones": 2}, "links": [follow]
+	})["node"]
+	var shown: Dictionary = run("get_project")["nodes"].filter(
+		func(node: Dictionary) -> bool: return node["id"] == pitch
+	)[0]
+	check_eq(shown["links"].size(), 1, "links")
+	model.undo()
+	check(model.node(pitch).is_empty(), "one step")
+	model.redo()
+	run("set_node", {"node": pitch, "links": []})
+	check_eq(model.param_links(pitch), [], "no links")
+	fails("set_node", {"node": pitch, "links": [follow.merged({"channel": "x"}, true)]}, "unknown channel")
+	fails("set_node", {"node": "view", "links": [follow]}, "only sound nodes")
+	fails("connect", {
+		"from_node": pitch, "output": "audio", "to_node": "view", "input": "video"
+	}, "expects video")
+	check(run("list_types")["nodes"].has("AudioMix"), "types")
+	model.free()

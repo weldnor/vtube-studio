@@ -750,6 +750,7 @@ func test_all_uses_of_files_are_found() -> void:
 			{"type": "signal", "name": "x"},
 			{"type": "node", "node": "photo", "values": {"image": "assets/night.png", "fit": "cover"}},
 			{"type": "node", "node": "color", "values": {"lut": "assets/night.cube"}},
+			{"type": "sound", "file": "assets/bell.ogg", "volume": -6}, {"type": "sound"},
 		]}],
 	}
 	var found := AssetUsage.of(state)
@@ -771,11 +772,18 @@ func test_all_uses_of_files_are_found() -> void:
 		"assets/leaf.png": ["image", "", "", "main", "snow", "image", "", -1],
 		"assets/night.png": ["image", "photo", "image", "", "", "", "night", 1],
 		"assets/night.cube": ["lut", "color", "lut", "", "", "", "night", 2],
+		"assets/bell.ogg": ["sound", "", "", "", "", "file", "night", 3],
 	}, "all places")
 	check_eq(found.size(), paths.size(), "each once, and nothing for an empty value")
 	var kinds := found.map(func(usage: AssetUsage) -> String: return usage.kind)
 	for kind: String in Assets.FILE_KINDS:
 		check(kind in kinds, "the kind '%s'" % kind)
+	for usage in found:
+		usage.set_in(state, "new/" + usage.path.get_file())
+	check(
+		AssetUsage.of(state).all(func(usage: AssetUsage) -> bool: return usage.path.begins_with("new/")),
+		"every place takes another path"
+	)
 
 	var broken := {
 		"nodes": [
@@ -787,7 +795,7 @@ func test_all_uses_of_files_are_found() -> void:
 			{"id": "e"}, {"id": "f", "actions": [
 				1, {"type": "node"}, {"type": "node", "node": "no", "values": {}},
 				{"type": "node", "node": ["d"], "values": {"image": "a.png"}},
-				{"type": "node", "node": "d", "values": 5}, {"type": ["node"]},
+				{"type": "node", "node": "d", "values": 5}, {"type": ["node"]}, {"type": "sound", "file": 5},
 			]},
 		],
 	}
@@ -823,3 +831,42 @@ func test_parts_of_a_model_are_used_where_it_is() -> void:
 		DirAccess.remove_absolute(chair.path_join(file))
 	for path: String in ["assets/chair/textures", "assets/chair", "assets"]:
 		DirAccess.remove_absolute(folder.path_join(path))
+
+
+func test_sound_nodes_are_saved_unchanged() -> void:
+	var data := sample([
+		{"id": "mic", "type": "AudioMicrophone", "position": [0, 300]},
+		{
+			"id": "pitch", "type": "AudioPitchShift", "position": [100, 300], "params": {"semitones": 3},
+			"links": [{"field": "semitones", "channel": "smile", "from": [0, 1], "to": [0, 4]}],
+		},
+		{"id": "mix", "type": "AudioMix", "position": [200, 300], "params": {"volume_b": -6}},
+		{"id": "voice", "type": "AudioOutput", "position": [300, 300]},
+	])
+	data["links"].append_array(
+		[link("mic.audio", "pitch.audio"), link("pitch.audio", "mix.b"), link("mix.audio", "voice.audio")]
+	)
+	data["scenes"] = []
+	var model := open(data)
+	check_eq(model.errors, PackedStringArray(), "errors")
+	check_eq(parse(model.to_text()), parse(JSON.stringify(data)), "the same file")
+	model.free()
+
+
+func test_links_of_parameters() -> void:
+	var model := open(sample([{"id": "pitch", "type": "AudioPitchShift"}]))
+	var signals: Array = []
+	model.graph_changed.connect(func() -> void: signals.append("graph"))
+	model.params_changed.connect(func(ids: PackedStringArray) -> void: signals.append(Array(ids)))
+	var wanted := NodeLinks.suggest("AudioPitchShift", "semitones", "smile")
+	check_step(
+		model, "link", func() -> void: check_eq(model.set_param_link("pitch", "semitones", wanted), "", "link")
+	)
+	check_eq(signals, [["pitch"], ["pitch"], ["pitch"]], "only parameters changed")
+	model.set_param_link("pitch", "semitones", wanted)
+	check_eq(model.param_links("pitch").size(), 1, "linked")
+	check(model.set_param_link("pitch", "semitones", {"field": "semitones", "channel": "x"}) != "", "refused")
+	check(model.set_param_link("blur", "radius", wanted.merged({"field": "radius"}, true)) != "", "a video node")
+	model.set_param_link("pitch", "semitones", {})
+	check(not model.node("pitch").has("links"), "nothing is left")
+	model.free()

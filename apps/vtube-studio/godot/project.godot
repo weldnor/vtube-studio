@@ -14,6 +14,8 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 
 ; Only allows it: the microphone opens when a project needs the voice, see tracking/microphone.gd.
 driver/enable_input=true
+; The blocks for the virtual microphone have this rate.
+driver/mix_rate=48000
 
 [display]
 

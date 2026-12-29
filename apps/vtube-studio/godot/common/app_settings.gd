@@ -16,6 +16,8 @@ const DEFAULTS: Dictionary = {
 	"projects_folder": "",
 	# Empty for `default_captures_folder`.
 	"captures_folder": "",
+	# Whether a video gets the sound of the Voice output node.
+	"record_sound": false,
 	"open_last_project": false,
 	"start_outputs": false,
 	"interface_scale": 1.0,
@@ -23,6 +25,8 @@ const DEFAULTS: Dictionary = {
 	# A name, empty for the one of the system, or `Microphone.OFF`.
 	"microphone": "",
 	"virtual_camera": "",
+	# Of the virtual microphone in ms, or `Session.AUTO_DELAY`.
+	"audio_delay": -1.0,
 	# Name of a camera -> `Tracking.neutral`.
 	"neutral_poses": {},
 	# The panel under the scene, see `BottomPanel.state`.
@@ -91,6 +95,9 @@ static func check(key: String, value: Variant) -> String:
 			func(scale: float) -> bool: return is_equal_approx(scale, float(value))
 		):
 			return "setting 'interface_scale' must be one of %s" % str(SCALES)
+	elif key == "audio_delay":
+		if not ParamSpec.is_number(value) or value != -1.0 and (value < 0.0 or value > 1000.0):
+			return "setting 'audio_delay' must be from 0 to 1000, or -1 for the measured one"
 	elif typeof(value) != typeof(default):
 		return "setting '%s' must be %s" % [key, type_string(typeof(default))]
 	elif key == "captures_folder" and value != "" and not (value as String).is_absolute_path():
@@ -172,7 +179,7 @@ func needs_restart(key: String, running: Variant) -> bool:
 static func _normalize(key: String, value: Variant) -> Variant:
 	if key in PORT_KEYS:
 		return int(value)
-	if key == "interface_scale":
+	if key in ["interface_scale", "audio_delay"]:
 		return float(value)
 	if key in ["neutral_poses", "bottom_panel"]:
 		return (value as Dictionary).duplicate(true)

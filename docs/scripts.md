@@ -29,6 +29,7 @@ You can also write in your own editor ("Open externally"): a saved file is appli
 | `tracking.voice` | the voice, a number; read-only. There are also `talk`, `voice_aa`, `voice_ih`, `voice_ou`, `voice_ee`, `voice_oh`. The microphone opens only if the text of the script has `tracking.voice` or `tracking.talk` |
 | `tracking.hand_left_fist` | a hand channel, a number; read-only. It starts with `hand_left_` or `hand_right_` and ends with `seen`, `x`, `y`, `tilt`, `near`, `fist`, `pinch`, `thumb`, `index`, `middle`, `ring`, `pinky`, `palm`, `point`, `victory`, `thumb_up`, `thumb_down`. Write the whole name: hands are tracked only if the text of the script has `tracking` and `hand_` |
 | `show_scene("break")`, `show_camera("side")` | show a scene, show a camera of this scene |
+| `sound.play("assets/bell.ogg", -6)` | play a WAV, OGG or MP3 file from the project folder into the "Sounds" node; the second value is the volume in decibels, 0 without it. It is heard only if the node is linked to "Voice output" and the virtual microphone or "Monitor" is on |
 | `send("name", data)` | send a signal to events and all scripts |
 | `object("tree"):shake(5)` | call the `shake` function of another object's script and get its answer; functions of the scene script are `scene:shake(5)` |
 | `self:emit("hit", data)` | send a signal on behalf of the object: only those connected to it get it |

@@ -46,11 +46,50 @@ jobs:
         env:
           VTUBE_MODELS_DIR: ${{ runner.temp }}/vtube-models
 
-  godot:
-    runs-on: ubuntu-24.04
+  # The voice effects: a GDExtension is built on the system it is for.
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/vtube-studio/native/target
+          key: native-${{ matrix.os }}-${{ hashFiles('apps/vtube-studio/native/Cargo.lock') }}
+      - run: bash apps/vtube-studio/native/build.sh test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-dsp-${{ runner.os }}
+          path: apps/vtube-studio/godot/addons/voice_dsp/bin/
+          if-no-files-found: error
+          retention-days: 7
+
+  godot:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VTUBE_NATIVE: 1  # a missing library is an error
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: voice-dsp-*
+          merge-multiple: true
+          path: apps/vtube-studio/godot/addons/voice_dsp/bin/
       - name: Install a CPU Vulkan driver and a virtual display
         run: |
           sudo apt-get update

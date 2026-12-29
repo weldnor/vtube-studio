@@ -1,0 +1,18 @@
+[package]
+name = "voice_dsp"
+version = "0.1.0"
+description = "Voice effects of vtube-studio that Godot does not have, as a GDExtension"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Godot calls the effects from its audio thread, hence the threads feature.
+godot = { version = "=0.5.6", features = ["api-4-7", "experimental-threads"] }
+
+[profile.release]
+lto = "thin"
+strip = "symbols"

@@ -36,6 +36,12 @@ const VOWEL_S := 0.05
 const CLEAR := 0.1
 
 var level := 0.0
+## The loudest part of the sound in the last `feed`, in decibels of the full scale, and the noise of the
+## room. NAN before the first sound. For `NoiseGate`.
+var db := NAN
+var floor_db: float:
+	get:
+		return _floor
 var vowels: Dictionary = {"aa": 1.0, "ih": 0.0, "ou": 0.0, "ee": 0.0, "oh": 0.0}
 
 var _rate := 0.0  # of `_samples`
@@ -73,6 +79,9 @@ func feed(frames: PackedVector2Array, rate: float) -> bool:
 		_filtered = value - _last + 0.93 * _filtered  # without the hum below 100 Hz
 		_last = value
 		_samples.append(_filtered)
+	if not frames.is_empty() and _samples.size() >= HOP:
+		# Also the sound that is not enough for a new window yet, or a gate would open too late.
+		db = _decibels(_samples.slice(-HOP))
 	var start := 0
 	while _samples.size() - start >= WINDOW:
 		_hear(_samples.slice(start, start + WINDOW))
@@ -111,11 +120,10 @@ static func _count() -> int:
 
 
 func _hear(window: PackedFloat32Array) -> void:
-	var power := 0.0
-	for value in window:
-		power += value * value
 	var seconds := HOP / _rate
-	var now := _loudness(10.0 * log(power / WINDOW + 1e-12) / log(10.0), seconds)
+	var heard_db := _decibels(window)
+	db = maxf(db, heard_db)
+	var now := _loudness(heard_db, seconds)
 	level = lerpf(level, now, 1.0 - exp(-seconds / (ATTACK_S if now > level else RELEASE_S)))
 	if now < CLEAR:
 		return
@@ -125,19 +133,26 @@ func _hear(window: PackedFloat32Array) -> void:
 		vowels[name] = lerpf(vowels[name], heard[name], way)
 
 
+static func _decibels(sound: PackedFloat32Array) -> float:
+	var power := 0.0
+	for value in sound:
+		power += value * value
+	return 10.0 * log(power / sound.size() + 1e-12) / log(10.0)
+
+
 ## From 0 to 1 between the noise and the usual speech.
-func _loudness(db: float, seconds: float) -> float:
+func _loudness(heard_db: float, seconds: float) -> float:
 	if is_nan(_floor):
-		_floor = db
+		_floor = heard_db
 		_peak = -INF
-	_floor = lerpf(_floor, db, 0.3) if db < _floor else _floor + FLOOR_RISE * seconds
+	_floor = lerpf(_floor, heard_db, 0.3) if heard_db < _floor else _floor + FLOOR_RISE * seconds
 	_floor = clampf(_floor, FLOOR.x, FLOOR.y)
 	var gate := maxf(_floor + GATE, QUIETEST)
 	# A clap is too short to change what is loud.
 	_peak = maxf(_peak - PEAK_FALL * seconds, gate + MIN_SPAN)
-	if db > _peak:
-		_peak = lerpf(_peak, db, 0.1)
-	return clampf((db - gate) / (_peak - gate), 0.0, 1.0)
+	if heard_db > _peak:
+		_peak = lerpf(_peak, heard_db, 0.1)
+	return clampf((heard_db - gate) / (_peak - gate), 0.0, 1.0)
 
 
 ## The first two resonances of the mouth in Hz, by linear prediction: unlike the spectrum, it does not

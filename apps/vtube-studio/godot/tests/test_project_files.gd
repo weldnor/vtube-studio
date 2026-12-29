@@ -308,3 +308,50 @@ func test_the_file_is_read_once() -> void:
 	open_project("b")
 	check_eq(AssetCache.size(), 0, "nothing is kept of a closed project")
 	end()
+
+
+## A tone of 440 Hz as a WAV file.
+static func tone(path: String, seconds := 0.1, loud := 0.5) -> String:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var data := PackedByteArray()
+	data.resize(int(seconds * 48000) * 2)
+	for i in data.size() / 2:
+		data.encode_s16(i * 2, int(sin(TAU * 440.0 * i / 48000) * loud * 32767))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = 48000
+	stream.data = data
+	stream.save_to_wav(path)
+	return path
+
+
+func test_sounds() -> void:
+	begin()
+	for name: String in ["beep.ogg", "beep.mp3"]:
+		var source := ProjectSettings.globalize_path("res://tests/sounds").path_join(name)
+		check_eq(await bring(source, "sound"), "assets/" + name, name)
+		var stream := SoundFiles.stream(at("assets").path_join(name))
+		check(stream != null and stream.get_length() > 0.15, "%s has a sound" % name)
+	check_eq(await bring(tone(outside.path_join("bell.wav")), "sound"), "assets/bell.wav", "a WAV file")
+	check_eq(Array(files.list()), ["assets/beep.mp3", "assets/beep.ogg", "assets/bell.wav"], "the list")
+	check_eq(files.list(Assets.SOUND_EXTENSIONS).size(), 3, "of one kind")
+
+	var bell := at("assets/bell.wav")
+	check(SoundFiles.is_fresh(bell), "ready after the import")
+	var first := SoundFiles.stream(bell)
+	check(SoundFiles.stream(bell) == first, "read once")
+	# The same size, and maybe the same second.
+	await bring(tone(outside.path_join("b/bell.wav"), 0.1, 0.2), "sound", ProjectFiles.Answer.REPLACE)
+	check(SoundFiles.stream(bell) != first, "the old sound is dropped")
+	tone(bell, 0.3)
+	check(absf(SoundFiles.stream(bell).get_length() - 0.3) < 0.01, "changed by another program")
+
+	check_eq(errors, PackedStringArray(), "errors")
+	for name: String in ["bad.wav", "bad.ogg", "bad.mp3"]:
+		check_eq(await bring(text(outside.path_join(name), "not a sound"), "sound"), "", name)
+		check(name in errors[-1] and "damaged" in errors[-1], "why: %s" % errors[-1])
+	check_eq(await bring(image(outside.path_join("a.png")), "sound"), "", "a picture")
+	check_eq(files.list().size(), 3, "nothing else is copied")
+	open_project("b")
+	check_eq(SoundFiles.size(), 0, "nothing is kept of a closed project")
+	end()

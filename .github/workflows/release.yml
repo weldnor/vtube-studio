@@ -17,11 +17,50 @@ env:
   TEMPLATES_SHA256: f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011
 
 jobs:
-  export:
-    runs-on: ubuntu-24.04
+  # The voice effects: a GDExtension is built on the system it is for.
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/vtube-studio/native/target
+          key: native-${{ matrix.os }}-${{ hashFiles('apps/vtube-studio/native/Cargo.lock') }}
+      - run: bash apps/vtube-studio/native/build.sh test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-dsp-${{ runner.os }}
+          path: apps/vtube-studio/godot/addons/voice_dsp/bin/
+          if-no-files-found: error
+          retention-days: 7
+
+  export:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VTUBE_NATIVE: 1  # a missing library is an error
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: voice-dsp-*
+          merge-multiple: true
+          path: apps/vtube-studio/godot/addons/voice_dsp/bin/
       - name: Check that the tag is the version of the application
         if: github.ref_type == 'tag'
         run: grep -qxF "config/version=\"${GITHUB_REF_NAME#v}\"" apps/vtube-studio/godot/project.godot

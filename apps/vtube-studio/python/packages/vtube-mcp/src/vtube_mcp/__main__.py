@@ -51,20 +51,30 @@ def create_server(port: int) -> FastMCP:
 
     @server.tool()
     def add_node(
-        type: str, params: dict[str, Any] | None = None, position: list[float] | None = None
+        type: str,
+        params: dict[str, Any] | None = None,
+        links: list[dict[str, Any]] | None = None,
+        position: list[float] | None = None,
     ) -> dict[str, Any]:
         """Add a processing node. Returns its id; connect it with connect_nodes.
 
         position is [x, y] on the canvas, by default to the right of the other nodes.
+        Only sound nodes have links, which make parameters follow channels, see `links` in list_types.
         """
-        return run("add_node", type=type, params=params, position=position)
+        return run("add_node", type=type, params=params, links=links, position=position)
 
     @server.tool()
     def set_node(
-        node: str, params: dict[str, Any] | None = None, muted: bool | None = None
+        node: str,
+        params: dict[str, Any] | None = None,
+        links: list[dict[str, Any]] | None = None,
+        muted: bool | None = None,
     ) -> dict[str, Any]:
-        """Change parameters of a node, or mute it: then the video goes through it unchanged."""
-        return run("set_node", node=node, params=params, muted=muted)
+        """Change parameters of a node, or mute it: then video or sound goes through it unchanged.
+
+        links replaces the whole list of links of a sound node, as in add_node.
+        """
+        return run("set_node", node=node, params=params, links=links, muted=muted)
 
     @server.tool()
     def remove_nodes(nodes: list[str], reconnect: bool = False) -> dict[str, Any]:

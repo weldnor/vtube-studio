@@ -227,6 +227,13 @@ function show_camera(id)
 	check_text('show_camera', id)
 	if not api.show_camera(id) then error(why(), 2) end
 end
+sound = {}
+function sound.play(path, volume)
+	check_text('sound.play', path)
+	if volume == nil then volume = 0 end
+	if type(volume) ~= 'number' then error('sound.play() needs a number for the volume', 2) end
+	if not api.play_sound(path, volume) then error(why(), 2) end
+end
 function send(name, data)
 	check_text('send', name)
 	if not api.send(name, plain(data, 0)) then error(why(), 2) end
@@ -307,7 +314,7 @@ func run(text: String) -> Problem:
 			"kind": api.kind, "read": api.read, "part": api.part, "why": api.why,
 			"write": api.write, "write_vector": api.write_vector, "write_part": api.write_part,
 			"has_object": api.has_object, "has_node": api.has_node, "show_scene": api.show_scene,
-			"show_camera": api.show_camera, "send": api.send, "log": api.write_log,
+			"show_camera": api.show_camera, "play_sound": api.play_sound, "send": api.send, "log": api.write_log,
 			"object": api.object, "is_timer": api.is_timer, "start_timer": api.start_timer,
 			"stop_timer": api.stop_timer, "is_timer_stopped": api.is_timer_stopped,
 			"has_function": api.has_function, "call": _call_other, "emit": _emit, "listen": _listen,

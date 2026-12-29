@@ -3,17 +3,36 @@ extends GraphNode
 ## One node of the project on the canvas. Shows the model and reports what the user does.
 
 signal param_edited(id: String, key: String, value: Variant)
+## `link` is empty when the parameter follows nothing any more, see `NodeLinks`.
+signal link_edited(id: String, key: String, link: Dictionary)
 ## Only from a Scene node.
 signal scene_requested(scene: String)
 ## A color parameter wants the eyedropper.
 signal pick_requested(id: String, key: String)
+## A button of the sound was pressed, see `SoundNodes`.
+signal sound_requested(id: String, action: SoundPanel.Action)
+## Only from a Microphone node. The choice is a setting of the application, see `MicrophoneList`.
+signal microphone_chosen(choice: String)
 
-const PORT_TYPES: Dictionary = {"video": 0, "mask": 1}
-const PORT_COLORS: Dictionary = {"video": Color("f0c75e"), "mask": Color("d8d8dc")}
+const PORT_TYPES: Dictionary = {"video": 0, "mask": 1, "audio": 2}
+const PORT_COLORS: Dictionary = {
+	"video": Color("f0c75e"), "mask": Color("d8d8dc"), "audio": Color("6cc46a")
+}
 const UNKNOWN_COLOR := Color("e05a5a")
+const MONITOR_HINT := (
+	"Plays the result on this computer. Use headphones: the microphone hears the speakers, and the "
+	+ "sound goes around and howls."
+)
+const MONITOR_WARNING := "Use headphones: with speakers the sound comes back into the microphone and howls."
+const MICROPHONE_HINT := (
+	"The microphone of this computer. It is not saved in the project: this is the same choice as in "
+	+ "the settings, and it also moves the mouth of a character."
+)
 const MUTED_ALPHA := 0.55
 const RADIUS := 7
 const WIDTH := 200
+## Sound nodes have longer names of parameters.
+const SOUND_WIDTH := 230
 const PICTURE := Vector2(240, 135)
 
 var id: String
@@ -21,10 +40,18 @@ var id: String
 var inputs: PackedStringArray = []
 var outputs: PackedStringArray = []
 var params: Dictionary = {}  # key -> ParamControl
+var link_fields: Dictionary = {}  # key -> NodeLinkField, only on sound nodes
 var outside_notes: Dictionary = {}  # key -> OutsideNote, only for files
 var edit_button: Button  # only on a Scene node
 var picture: TextureRect  # only on nodes with `has_view`
+var microphones: MicrophoneList  # only on a Microphone node
 
+## Only on the nodes where the sound comes in and goes out.
+var meter: LevelMeter
+## The buttons of a node that plays, previews or records a sound.
+var sound_panel: SoundPanel
+
+var _width := WIDTH
 var _category := ""  # empty for an unknown type
 var _status: Label  # only on an Output node
 var _note := AppTheme.label("", 13, 400, AppTheme.TEXT_DIM)  # what else decides for the node
@@ -34,10 +61,12 @@ var _error_text := ""
 var _is_muted := false
 
 
-func setup(model: ProjectModel, node_id: String) -> void:
+## `tracking` shows what the linked channels are now.
+func setup(model: ProjectModel, node_id: String, tracking: Tracking) -> void:
 	id = node_id
 	var type := model.node_type(id)
-	custom_minimum_size.x = WIDTH
+	_width = SOUND_WIDTH if NodeRegistry.is_audio(type) else WIDTH
+	custom_minimum_size.x = _width
 	if NodeRegistry.TYPES.has(type):
 		title = NodeRegistry.title(type)
 		tooltip_text = id
@@ -51,6 +80,20 @@ func setup(model: ProjectModel, node_id: String) -> void:
 			_add_status()
 		if NodeRegistry.has_view(type):
 			_add_picture()
+		if type == "AudioMicrophone":
+			_add_microphones()
+		if type in ["AudioMicrophone", "AudioOutput"]:
+			meter = LevelMeter.new()
+			_add_row(meter)
+		if type in SoundPanel.TYPES:
+			sound_panel = SoundPanel.new(type)
+			sound_panel.action_requested.connect(
+				func(action: SoundPanel.Action) -> void: sound_requested.emit(id, action)
+			)
+			if sound_panel.take != null:
+				# Shrink back to the content.
+				sound_panel.take.visibility_changed.connect(func() -> void: size.y = 0)
+			_add_row(sound_panel)
 		for key: String in spec["params"]:
 			var control := ParamControl.new()
 			control.setup(key, spec["params"][key], model.param(id, key))
@@ -59,7 +102,12 @@ func setup(model: ProjectModel, node_id: String) -> void:
 			)
 			control.pick_requested.connect(func() -> void: pick_requested.emit(id, key))
 			params[key] = control
-			_add_row(control)
+			if NodeLinks.can_link(type, key):
+				_add_linkable(control, type, key, tracking)
+			else:
+				_add_row(control)
+			if type == "AudioOutput" and key == "monitor":
+				control.tooltip_text = MONITOR_HINT
 			if control.is_file():
 				control.use_files(model.files)
 				_add_outside_note(model, key)
@@ -80,11 +128,13 @@ func setup(model: ProjectModel, node_id: String) -> void:
 			if link["to"][0] == id and link["to"][1] not in inputs:
 				_add_port(link["to"][1], "", true)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_note.custom_minimum_size.x = WIDTH - 40
+	_note.custom_minimum_size.x = _width - 40
 	_note.visible = false
 	_add_row(_note)
+	if not AudioEffects.is_available(type):
+		show_note(AudioEffects.NO_LIBRARY)
 	_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_error.custom_minimum_size.x = WIDTH - 40
+	_error.custom_minimum_size.x = _width - 40
 	_error.add_theme_font_size_override("font_size", 13)
 	_error.add_theme_color_override("font_color", AppTheme.ERROR_TEXT)
 	_error_box.add_theme_stylebox_override("panel", AppTheme.box(AppTheme.ERROR_FILL, 4, 8, 6))
@@ -108,6 +158,23 @@ func show_params(model: ProjectModel) -> void:
 		params[key].show_value(model.param(id, key))
 	for key: String in outside_notes:
 		outside_notes[key].show_value(model.param(id, key), model.files)
+	for key: String in link_fields:
+		link_fields[key].show_links(model.param_links(id), _can_follow(model))
+	if params.has("monitor"):
+		var is_on: bool = is_same(model.param(id, "monitor"), true)
+		if (note_text() != "") != is_on:
+			show_note(MONITOR_WARNING if is_on else "")
+
+
+## Whether the channels of the node can move: the voice needs no camera.
+func _can_follow(model: ProjectModel) -> bool:
+	for other in model.node_ids():
+		if model.node_type(other) == "CameraSource":
+			return true
+	for link: Variant in model.param_links(id):
+		if link is Dictionary and Tracking.describe(str(link.get("channel"))).get("analysis") != "voice":
+			return false
+	return true
 
 
 func show_muted(muted: bool) -> void:
@@ -194,8 +261,26 @@ func _add_row(content: Control) -> MarginContainer:
 	return row
 
 
+func _add_linkable(control: ParamControl, type: String, key: String, tracking: Tracking) -> void:
+	var field := NodeLinkField.new()
+	field.setup(type, key, tracking)
+	field.link_edited.connect(
+		func(_axis: String, link: Dictionary) -> void: link_edited.emit(id, key, link)
+	)
+	link_fields[key] = field
+	var line := HBoxContainer.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(control)
+	line.add_child(field.button)
+	_add_row(line)
+	_add_row(field)
+	# After the row is hidden too: shrink back to the content.
+	field.visibility_changed.connect(func() -> void: size = Vector2.ZERO)
+
+
 func _add_outside_note(model: ProjectModel, key: String) -> void:
-	var note := OutsideNote.new(WIDTH - 40)
+	var note := OutsideNote.new(_width - 40)
 	note.copy_requested.connect(func() -> void: param_edited.emit(id, key, model.param(id, key)))
 	note.show_requested.connect(func() -> void: model.files.show_file(model.param(id, key)))
 	note.visibility_changed.connect(func() -> void: size.y = 0)  # shrink back to the content
@@ -233,6 +318,21 @@ func _add_picture() -> void:
 	picture.material = material
 	area.add_child(picture)
 	_add_row(area)
+
+
+func _add_microphones() -> void:
+	var line := HBoxContainer.new()
+	var label := AppTheme.label("Device", 13)
+	label.custom_minimum_size.x = 60
+	line.add_child(label)
+	microphones = MicrophoneList.new()
+	microphones.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	microphones.custom_minimum_size.x = 110
+	microphones.add_theme_font_size_override("font_size", 13)
+	microphones.tooltip_text = MICROPHONE_HINT
+	microphones.choice_made.connect(microphone_chosen.emit)
+	line.add_child(microphones)
+	_add_row(line)
 
 
 func _add_status() -> void:

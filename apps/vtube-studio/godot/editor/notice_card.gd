@@ -4,8 +4,13 @@ extends PanelContainer
 
 var text := Label.new()
 var button := Button.new()
+## Opens the page of `show_page`.
+var page_button := Button.new()
+## Tests replace it, so that no browser is opened.
+var open_page: Callable = OS.shell_open
 
 var _title := AppTheme.label("", 17, 600, AppTheme.ERROR_TEXT_DARK)
+var _page := ""
 
 
 ## Without `action` the card has no button.
@@ -20,12 +25,31 @@ func _init(title: String = "", action: String = "") -> void:
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_theme_color_override("font_color", AppTheme.ERROR_TEXT_DARK)
 	column.add_child(text)
+	var buttons := HFlowContainer.new()
+	buttons.add_theme_constant_override("h_separation", 8)
+	buttons.add_theme_constant_override("v_separation", 8)
+	column.add_child(buttons)
 	button.text = action
 	button.visible = action != ""
 	button.theme_type_variation = "ErrorButton"
 	button.custom_minimum_size.y = 40
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	column.add_child(button)
+	buttons.add_child(button)
+	page_button.visible = false
+	page_button.theme_type_variation = "ErrorButton"
+	page_button.custom_minimum_size.y = 40
+	page_button.pressed.connect(func() -> void: open_page.call(_page))
+	buttons.add_child(page_button)
+	buttons.visible = action != ""
+
+
+## A button that opens an address in the browser. An empty address takes it away.
+func show_page(address: String, action: String = "") -> void:
+	_page = address
+	page_button.text = action
+	page_button.tooltip_text = address
+	page_button.visible = address != ""
+	page_button.get_parent().visible = button.visible or page_button.visible
 
 
 func show_notice(title: String, content: String) -> void:

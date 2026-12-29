@@ -92,6 +92,7 @@ class Job:
 	var is_same := false
 	var conflict: Conflict
 	var samples := {}  # how it is read -> AssetCache.Sample
+	var sound: AudioStream
 	var about: Array = []  # of a character
 	var character: Node3D
 	var task := -1
@@ -145,7 +146,7 @@ func folder() -> String:
 func list(extensions: Array[String] = []) -> PackedStringArray:
 	var wanted := extensions if not extensions.is_empty() else (
 		Assets.MODEL_EXTENSIONS + Assets.AVATAR_EXTENSIONS + Assets.IMAGE_EXTENSIONS
-		+ Assets.LUT_EXTENSIONS
+		+ Assets.LUT_EXTENSIONS + Assets.SOUND_EXTENSIONS
 	)
 	var found: PackedStringArray = []
 	var base := folder().path_join(ASSETS)
@@ -327,6 +328,7 @@ func _forget() -> void:
 	_queue.clear()
 	thumbnails.clear()
 	AssetCache.clear()
+	SoundFiles.clear()
 
 
 ## Waits for the other thread. The application or the model goes away.
@@ -358,6 +360,8 @@ func _is_ready(item: Item) -> bool:
 		return false
 	if item.kind == "script":
 		return true
+	if item.kind == "sound":
+		return SoundFiles.is_fresh(full)
 	var ways := _ways_to_read(item.kind)
 	return not ways.is_empty() and ways.all(
 		func(how: String) -> bool: return AssetCache.is_fresh(full, how)
@@ -370,7 +374,7 @@ func _to_project(file: String) -> String:
 	return _model.to_project_path(resolve(file))
 
 
-## A character is read by `AvatarLoader`, a script by the scripts.
+## A character is read by `AvatarLoader`, a sound by `SoundFiles`, a script by the scripts.
 static func _ways_to_read(kind: String) -> Array[String]:
 	match kind:
 		"model":
@@ -489,11 +493,14 @@ func _finish() -> void:
 	if job.is_replacing:
 		AssetCache.forget(job.target)
 		EventChecker.forget(job.target)
+		SoundFiles.forget(job.target)
 		thumbnails.forget(job.target)
 	for how: String in job.samples:
 		if job.is_copied_file:
 			job.samples[how].version = AssetCache.version_of(job.target)
 		AssetCache.keep(job.target, how, job.samples[how])
+	if job.sound != null:
+		SoundFiles.keep(job.target, job.sound)
 	if not job.about.is_empty():
 		AvatarLoader.forget(job.target)
 		AvatarLoader.remember(job.target, job.about)
@@ -679,6 +686,10 @@ static func _copy_and_read(job: Job) -> void:
 		if sample.error != "":
 			job.error = "Cannot open '%s': the file %s." % [name, sample.error]
 			return
+	if job.kind == "sound":
+		job.sound = SoundFiles.read(file)
+		if job.sound == null:
+			job.error = "Cannot open '%s': the file %s." % [name, SoundFiles.NOT_READABLE]
 	if job.kind == "avatar":
 		job.about = AvatarLoader.read_about(file)
 		var error: String = job.about[1]["error"]

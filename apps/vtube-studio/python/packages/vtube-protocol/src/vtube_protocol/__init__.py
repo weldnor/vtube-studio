@@ -102,6 +102,7 @@ class PacketType(IntEnum):
     CONTROL = 4
     EXPRESSION = 5
     HANDS = 6
+    AUDIO = 7
 
 
 class PixelFormat(IntEnum):
@@ -258,6 +259,40 @@ def unpack_hands(payload: bytes) -> tuple[Hand | None, Hand | None]:
         (values[:16], values[16:-1]) if values[-1] else None for values in HAND.iter_unpack(payload)
     )
     return left, right
+
+
+def pack_audio(sequence: int, timestamp_us: int, samples: Any, channels: int = 2) -> bytes:
+    """Pack an `audio` packet: interleaved float32 at 48 kHz, as bytes or as an array that numpy made.
+
+    `sequence` is the number of the block, `timestamp_us` is when its first sample was captured.
+    """
+    payload = samples if isinstance(samples, bytes) else samples.astype("<f4").tobytes()
+    frames, rest = divmod(len(payload), channels * 4)
+    if rest:
+        raise ProtocolError(f"{len(payload)} bytes do not match {channels} channels of float32")
+    if frames > 0xFFFF:
+        raise ProtocolError(f"a block of {frames} frames is too long")
+    header = Header(
+        PacketType.AUDIO,
+        PixelFormat.F32,
+        sequence,
+        timestamp_us,
+        channels,
+        frames,
+        len(payload),
+    )
+    return pack(header, payload)
+
+
+def unpack_audio(header: Header, payload: bytes) -> Any:
+    """A numpy array of float32, frames x channels."""
+    import numpy as np  # only the users of the sound have it
+
+    if header.format is not PixelFormat.F32:
+        raise ProtocolError("sound must be float32")
+    if not header.width or len(payload) != header.width * header.height * 4:
+        raise ProtocolError("audio payload does not match its size")
+    return np.frombuffer(payload, "<f4").reshape(header.height, header.width)
 
 
 def pack_control(message: dict[str, Any]) -> bytes:

@@ -1,4 +1,4 @@
-# OpenSpec configuration. Only the add-virtual-microphone change lives here; the rest of the
+# OpenSpec configuration. Only the changes about the voice live here; the rest of the
 # project is planned in .backlog/.
 schema: spec-driven
 

@@ -210,6 +210,15 @@ func show_camera(id: String) -> Variant:
 	return true if error == "" else _fail(error)
 
 
+## Scripts have no access to files, so they can only name those of the project.
+func play_sound(path: String, volume: float) -> Variant:
+	var folder := _commands.base.path.get_base_dir()
+	if path.begins_with(Assets.BUILTIN) or not _is_below(path, folder):
+		return _fail("cannot play '%s': the file must be in the folder of the project" % path)
+	var error := _commands.play_sound(path, volume)
+	return true if error == "" else _fail(error)
+
+
 func send(name: String, data: Variant) -> Variant:
 	var plain: Variant = to_plain(data)
 	if _why != "":
@@ -289,6 +298,10 @@ func _to_plain(value: Variant, level: int) -> Variant:
 	for key: Variant in items:
 		result[_to_plain(key, level + 1)] = _to_plain(items[key], level + 1)
 	return result
+
+
+static func _is_below(path: String, folder: String) -> bool:
+	return Assets.resolve(path, folder).simplify_path().begins_with(folder.simplify_path() + "/")
 
 
 func _fail(text: String) -> Variant:

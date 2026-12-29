@@ -51,7 +51,7 @@ func test_registry_has_all_mvp_nodes() -> void:
 			var error := ParamSpec.check(param, param["default"])
 			if param["kind"] == "scene":
 				error = ""  # a new node gets a scene, see `ProjectModel.add_node`
-			if param["kind"] in ["image", "lut"]:
+			if param["kind"] in ["image", "lut", "sound"]:
 				error = ""  # the user chooses a file
 			check_eq(error, "", "default of %s.%s" % [type, key])
 	var expected := {
@@ -73,7 +73,18 @@ func test_registry_has_all_mvp_nodes() -> void:
 		"VideoPreview": [["video"], ["video"]],
 		"MaskPreview": [["mask"], ["mask"]],
 		"Output": [["video"], []],
+		"AudioMicrophone": [[], ["audio"]],
+		"AudioFile": [[], ["audio"]],
+		"AudioSounds": [[], ["audio"]],
+		"AudioMix": [["a", "b", "c", "d"], ["audio"]],
+		"AudioOutput": [["audio"], []],
 	}
+	for type: String in [
+		"AudioGate", "AudioEq", "AudioLowPass", "AudioHighPass", "AudioCompressor", "AudioLimiter",
+		"AudioReverb", "AudioDelay", "AudioChorus", "AudioDistortion", "AudioPitchShift",
+		"AudioFormantShift", "AudioRobot", "AudioPreview", "AudioRecorder",
+	]:
+		expected[type] = [["audio"], ["audio"]]
 	check_eq(ports, expected, "ports")
 
 
@@ -835,3 +846,98 @@ func test_settings_refuse_bad_values() -> void:
 	var expected: Array[String] = ["tracker_port", "interface_scale", "interface_scale", "tracker_port"]
 	check_eq(changes, expected, "the reset tells what it changed")
 	DirAccess.remove_absolute(path)
+
+
+const MICROPHONE := {"id": "mic", "type": "AudioMicrophone"}
+const PITCH := {"id": "pitch", "type": "AudioPitchShift"}
+const VOICE := {"id": "voice", "type": "AudioOutput"}
+const SMILE := {"field": "semitones", "channel": "smile", "from": [0, 1], "to": [0, 4]}
+
+
+func voice_links() -> Array:
+	return [link("mic.audio", "pitch.audio"), link("pitch.audio", "voice.audio")]
+
+
+func test_sound_nodes() -> void:
+	var links := [link("cam.video", "view.video")] + voice_links()
+	var result := load_graph([CAMERA, OUTPUT, MICROPHONE, PITCH, VOICE], links)
+	check_errors(result, [])
+	var project: Project = result["project"]
+	check(project.has_audio_output(), "has a voice output")
+	check_eq(project.audio_structure().size(), 3, "sound")
+	check_eq(project.structure().keys(), ["size", "cam", "view"], "the picture has no sound")
+	check_eq(project.used_nodes().size(), 2, "used by the picture")
+	check_eq(project.nodes["voice"].params["monitor"], false, "monitor is off")
+	check_errors(load_graph([MICROPHONE, PITCH, VOICE], voice_links()), [])
+	check_errors(
+		load_graph([CAMERA, MICROPHONE, OUTPUT], [link("mic.audio", "view.video")]),
+		[["expects video", "gets audio"]]
+	)
+	check_errors(
+		load_graph([MICROPHONE, MASK, BLUR, CAMERA],
+			[link("mic.audio", "blur.mask"), link("cam.video", "blur.video"), link("cam.video", "mask.video")]),
+		[["expects mask", "gets audio"]]
+	)
+	check_errors(
+		load_graph([CAMERA, VOICE], [link("cam.video", "voice.audio")]), [["expects audio", "gets video"]]
+	)
+	check_errors(
+		load_graph([MICROPHONE, VOICE, VOICE.merged({"id": "more"}, true)],
+			[link("mic.audio", "voice.audio"), link("mic.audio", "more.audio")]),
+		[["only 1 AudioOutput"]]
+	)
+
+
+func test_broken_sound_keeps_the_picture() -> void:
+	var show := link("cam.video", "view.video")
+	check_eq(
+		working_ids([CAMERA, OUTPUT, MICROPHONE, PITCH, VOICE], [show, link("pitch.audio", "voice.audio")]),
+		["cam", "view"], "without the sound"
+	)
+	check_eq(
+		working_ids([CAMERA, OUTPUT, BLUR, MICROPHONE, PITCH, VOICE], [show] + voice_links()),
+		["cam", "mic", "pitch", "view", "voice"], "the sound goes on when another node is broken"
+	)
+
+
+func test_links_of_sound_nodes() -> void:
+	var nodes := [MICROPHONE, PITCH.merged({"links": [SMILE], "params": {"semitones": 10}}), VOICE]
+	var result := load_graph(nodes, voice_links())
+	check_errors(result, [])
+	var project: Project = result["project"]
+	var pitch: Project.GraphNodeData = project.nodes["pitch"]
+	check_eq(pitch.links.size(), 1, "links")
+	check_eq(Array(project.analyses()), ["pose", "expression"], "analyses")
+	for item: Array in [[0.0, 10.0], [0.25, 11.0], [1.0, 12.0]]:
+		var number := func(channel: String) -> float: return item[0] if channel == "smile" else -1.0
+		check_eq(NodeLinks.values(pitch, number), {"semitones": item[1]}, "smile %s" % item[0])
+	var changed := project.changed({"pitch": {"semitones": 2.0}})
+	check_eq(changed.nodes["pitch"].links, pitch.links, "links stay with other parameters")
+	nodes[1] = nodes[1].merged({"muted": true})
+	check_eq(Array(load_graph(nodes, voice_links())["project"].analyses()), [], "a muted node needs nothing")
+	for item: Array in [
+		[{"channel": "nothing"}, "unknown channel"], [{"field": "quality"}, "cannot be linked"],
+		[{"field": "speed"}, "no such parameter"], [{"from": [1, 0]}, "smaller number"],
+		[{"to": [1]}, "list of 2 numbers"], [{"above": 1}, "unknown setting"],
+	]:
+		nodes[1] = PITCH.merged({"links": [SMILE.merged(item[0], true)]})
+		check_errors(load_graph(nodes, voice_links()), [["pitch", item[1]]])
+	nodes[1] = PITCH.merged({"links": [SMILE, SMILE]})
+	check_errors(load_graph(nodes, voice_links()), [["another link"]])
+	check_errors(
+		load_graph([CAMERA, OUTPUT.merged({"links": [SMILE]})], [link("cam.video", "view.video")]),
+		[["only sound nodes"]]
+	)
+
+
+func test_a_loud_voice_needs_no_camera() -> void:
+	var events := [
+		{"id": "loud", "trigger": {"type": "voice"}}, {"id": "glad", "trigger": {"type": "smile"}},
+	]
+	var alone: Project = load_graph([], [], {"events": events})["project"]
+	check_eq(Array(alone.analyses()), ["voice"], "only the microphone works without a camera")
+	var both: Project = load_graph([CAMERA], [], {"events": events})["project"]
+	check_eq(Array(both.analyses()), ["voice", "pose", "expression"], "with a camera")
+	events[0]["enabled"] = false
+	var off: Project = load_graph([], [], {"events": events})["project"]
+	check_eq(Array(off.analyses()), [], "the event is off")

@@ -16,8 +16,8 @@ func test_reads_packets_written_by_python() -> void:
 		offset += packet.length
 		packets.append(packet)
 	check_eq(error, "incompatible protocol version 2, expected 1", "last packet")
-	check_eq(packets.size(), 5, "packet count")
-	if packets.size() != 5:
+	check_eq(packets.size(), 6, "packet count")
+	if packets.size() != 6:
 		return
 	var video := packets[0]
 	check_eq(video.type, Protocol.PacketType.VIDEO, "video type")
@@ -43,6 +43,29 @@ func test_reads_packets_written_by_python() -> void:
 		Array(Protocol.FACE_MOVEMENTS),
 		"the order of the movements"
 	)
+
+	var sound := packets[5]
+	check_eq(sound.type, Protocol.PacketType.AUDIO, "audio type")
+	check_eq([sound.frame_id, sound.timestamp_us], [38, 9], "number and time of the block")
+	check_eq(Vector2i(sound.width, sound.height), Vector2i(2, 3), "channels and frames")
+	check_eq(
+		Protocol.unpack_audio(sound.payload),
+		PackedVector2Array([Vector2(0.5, -0.5), Vector2(0.25, -0.25), Vector2(0.0, 1.0)]),
+		"sound"
+	)
+
+
+func test_audio_roundtrip() -> void:
+	var frames := PackedVector2Array([Vector2(0.5, -1.0), Vector2(0.125, 0.0)])
+	var data := Protocol.pack_audio(7, 1_700_000_000_123_456, frames)
+	var packet := Protocol.Packet.new()
+	check_eq(Protocol.parse_header(data, packet), "", "error")
+	check_eq([packet.type, packet.format], [7, Protocol.PixelFormat.F32], "type and format")
+	check_eq([packet.frame_id, packet.timestamp_us], [7, 1_700_000_000_123_456], "number, time")
+	check_eq([packet.width, packet.height, packet.length], [2, 2, 16], "size")
+	check_eq(Protocol.unpack_audio(data.slice(Protocol.HEADER_SIZE)), frames, "sound")
+	data.encode_u16(26, 3)
+	check_eq(Protocol.parse_header(data, packet), "audio payload does not match its size", "length")
 
 
 func test_header_roundtrip() -> void:

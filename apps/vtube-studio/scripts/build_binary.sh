@@ -4,7 +4,7 @@
 # system, so run it on each of them (or use .github/workflows/release.yml).
 #
 # Needs uv and, unless godot/export/<system>/ already holds an export, Godot 4.7 with its export
-# templates in PATH (or $GODOT).
+# templates in PATH (or $GODOT). With Rust it also builds the voice effects of native/.
 # Usage: apps/vtube-studio/scripts/build_binary.sh
 # Result: apps/vtube-studio/dist/vtube-studio-<system>-<arch>[.exe]
 set -euo pipefail
@@ -33,6 +33,11 @@ mkdir -p "$bundle/godot" "$bundle/models"
 exported="godot/export/$system"
 if [ ! -s "$exported/$export_file" ]; then
     godot="${GODOT:-godot}"
+    if command -v cargo > /dev/null; then
+        bash native/build.sh
+    else
+        echo "Rust is not installed: this build has no formant shift and no robot voice" >&2
+    fi
     "$godot" --headless --path godot --import
     mkdir -p "$exported"
     "$godot" --headless --path godot --export-release "$preset" "export/$system/$export_file"

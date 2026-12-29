@@ -77,7 +77,7 @@ func setup(key: String, spec: Dictionary, value: Variant) -> void:
 			add_child(_text)
 		"color":
 			_add_color()
-		"model", "avatar", "image", "lut", "device", "choice", "expression", "scene", "scene_camera", "animation", "background":
+		"model", "avatar", "image", "lut", "sound", "device", "choice", "expression", "scene", "scene_camera", "animation", "background":
 			_list = OptionButton.new()
 			_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_list.custom_minimum_size.x = 110
@@ -118,7 +118,7 @@ func show_value(value: Variant) -> void:
 			_show_color()
 		"background":
 			_fill_background()
-		"model", "avatar", "image", "lut":
+		"model", "avatar", "image", "lut", "sound":
 			_fill_files(false)
 		"scene":
 			_fill_scenes()
@@ -338,8 +338,8 @@ func _fill_files(is_open: bool) -> void:
 			built_in = ModelLibrary.built_in_avatars()
 		"image":
 			built_in = ModelLibrary.built_in_images()
-	if _value == "" and kind == "lut":
-		_add_item("Choose a .cube file", "")
+	if _value == "" and kind in ["lut", "sound"]:
+		_add_item("Choose a .cube file" if kind == "lut" else "Choose a sound file", "")
 	elif _value not in own and _value not in built_in:
 		_add_item(str(_value).get_file(), _value)
 	_add_group(PROJECT, own, ModelLibrary.titles(own))
@@ -353,7 +353,7 @@ func _fill_files(is_open: bool) -> void:
 		_files != null and _value is String and _value != "" and not _value.begins_with(Assets.BUILTIN)
 	)
 	_list.set_item_disabled(_list.item_count - 1, not has_folder)
-	if is_open and _files != null and kind != "lut":
+	if is_open and _files != null and kind not in ["lut", "sound"]:
 		_show_thumbnails()
 
 

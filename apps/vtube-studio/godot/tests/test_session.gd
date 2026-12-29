@@ -4,6 +4,7 @@ extends TestCase
 const SIZE := Vector2i(64, 36)
 const CAMERA := "virtual_camera"
 const BROWSER := "browser_source"
+const MICROPHONE := "virtual_microphone"
 
 
 ## Accepts one client and remembers what it sends.
@@ -13,6 +14,7 @@ class Peer:
 	var controls: Array[Dictionary] = []
 	var frames: Array[Dictionary] = []  # {"output", "color"}, and "pixels" when they are kept
 	var keeps_pixels := false
+	var sound_blocks := 0
 	var _header: Protocol.Packet
 
 	func _init() -> void:
@@ -35,6 +37,8 @@ class Peer:
 			var payload: PackedByteArray = stream.get_data(_header.length)[1]
 			if _header.type == Protocol.PacketType.CONTROL:
 				controls.append(Protocol.unpack_control(payload))
+			elif _header.type == Protocol.PacketType.AUDIO:
+				sound_blocks += 1
 			else:
 				var color := Color8(payload[0], payload[1], payload[2])
 				for output: String in controls[-1].get("outputs", []):
@@ -558,4 +562,106 @@ func test_captured_files() -> void:
 	for file in DirAccess.get_files_at(folder):
 		DirAccess.remove_absolute(folder.path_join(file))
 	DirAccess.remove_absolute(folder)
+	stop()
+
+
+## The project of `start` with a microphone that goes to the voice output.
+func start_with_sound() -> void:
+	await start()
+	var mic := model.add_node("AudioMicrophone", Vector2.ZERO)
+	var voice := model.add_node("AudioOutput", Vector2.ZERO)
+	model.connect_ports(mic, "audio", voice, "audio")
+	check_eq(session.apply(model.project), "", "apply with sound")
+
+
+func opened_microphone() -> Array:
+	return output.of_type("open").filter(
+		func(m: Dictionary) -> bool: return m["output"] == MICROPHONE
+	)
+
+
+func test_virtual_microphone_needs_a_voice_output() -> void:
+	await start()
+	session.start_output(MICROPHONE)
+	check(session.enabled_outputs().is_empty(), "no sound to send")
+	stop()
+
+
+func test_virtual_microphone() -> void:
+	await start_with_sound()
+	var block := PackedVector2Array()
+	block.resize(480)
+	session.send_sound(0, 1, block)
+	session.start_output(MICROPHONE)
+	check(await until(func() -> bool: return not opened_microphone().is_empty()), "open")
+	var message: Dictionary = opened_microphone()[0]
+	check_eq(message["kind"], "audio", "kind")
+	check_eq(message["delay_ms"], 0.0, "no delay is measured yet")
+	check(not message.has("width"), "no picture")
+	check(output.frames.is_empty(), "nothing was sent while it was off")
+	output.send({"type": "ack", "of": "open", "output": MICROPHONE, "device": "CABLE Output"})
+	await until(func() -> bool: return session.output(MICROPHONE).state == Session.OutputState.ON)
+
+	# The picture is later than the sound by 80 ms.
+	session.start_output(CAMERA)
+	output.send({"type": "ack", "of": "open", "output": CAMERA, "device": "Fake"})
+	await until(func() -> bool: return session.output(CAMERA).state == Session.OutputState.ON)
+	output.send({"type": "stats", "output": CAMERA, "total": {"mean": 120.0, "p95": 130.0}})
+	output.send(
+		{"type": "stats", "output": MICROPHONE, "kind": "audio", "audio_ms": {"mean": 40.0, "p95": 45.0}}
+	)
+	check(await until(func() -> bool: return session.measured_delay == 80.0), "measured")
+	check(
+		await until(func() -> bool: return opened_microphone()[-1]["delay_ms"] == 80.0), "sent"
+	)
+	session.set_audio_delay(25.0)
+	check(
+		await until(func() -> bool: return opened_microphone()[-1]["delay_ms"] == 25.0), "by hand"
+	)
+
+	model.remove_nodes(["view"])
+	session.apply(model.project)
+	check_eq(Array(session.enabled_outputs()), [MICROPHONE], "it does not need the picture")
+	model.remove_nodes([session.project.find_type("AudioOutput").id])
+	session.apply(model.project)
+	check(session.enabled_outputs().is_empty(), "nothing to send")
+	stop()
+
+
+func test_virtual_microphone_error_keeps_the_camera() -> void:
+	await start_with_sound()
+	session.start_all_outputs()
+	await until(func() -> bool: return not opened_microphone().is_empty())
+	output.send({"type": "error", "output": MICROPHONE, "message": "Install VB-CABLE"})
+	check(
+		await until(
+			func() -> bool: return session.output(MICROPHONE).state == Session.OutputState.FAILED
+		),
+		"failed"
+	)
+	check(session.output(CAMERA).state != Session.OutputState.FAILED, "the camera goes on")
+	check(not session.is_sending_sound(), "no sound is sent")
+	stop()
+
+
+func test_recording_with_sound() -> void:
+	await start_with_sound()
+	var opened := func() -> Array:
+		return output.of_type("open").filter(
+			func(m: Dictionary) -> bool: return m["output"] == Session.RECORDING
+		)
+	session.start_output(Session.RECORDING)
+	await until(func() -> bool: return not opened.call().is_empty())
+	check(not opened.call()[0].has("sound"), "off by default")
+	check(not session.is_sending_sound(), "nothing is sent")
+	session.record_sound = true
+	check(not session.is_sending_sound(), "not in the middle of a file")
+	session.stop_output(Session.RECORDING)
+	output.controls.clear()
+	session.start_output(Session.RECORDING)
+	await until(func() -> bool: return not opened.call().is_empty())
+	check_eq(opened.call()[0].get("sound"), true, "with sound")
+	check(session.is_sending_sound(), "sent without the virtual microphone")
+	session.stop_output(Session.RECORDING)
+	check(not session.is_sending_sound(), "until the end")
 	stop()

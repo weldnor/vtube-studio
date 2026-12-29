@@ -35,6 +35,9 @@ var add_action := MenuButton.new()
 var add_param: Dictionary = {}
 var message := _note("", AppTheme.ERROR_LINE)
 
+## Plays a sound to the user, see `_listen`.
+var listener := AudioStreamPlayer.new()
+
 var _model: ProjectModel
 var _host: EventHost
 var _list := VBoxContainer.new()
@@ -46,6 +49,8 @@ var _cameras: Array = []
 
 
 func _init(model: ProjectModel, host: EventHost) -> void:
+	add_child(listener)
+	visibility_changed.connect(listener.stop)
 	_model = model
 	_host = host
 	add_theme_constant_override("separation", 4)
@@ -397,6 +402,11 @@ func _create_action(index: int, action: Variant, count: int) -> VBoxContainer:
 	var events := _model.events
 	if type == "node":
 		_add_param_menu(line, index, action)
+	elif type == "sound":
+		_add_small(
+			line, "Listen", "Play the sound only to you, or stop it",
+			func() -> void: _listen(event, index)
+		)
 	var up := _add_small(
 		line, "↑", "Do it earlier", func() -> void: events.move_action(event, index, index - 1)
 	)
@@ -456,18 +466,26 @@ func _on_edited(event: String, key: String, value: Variant) -> void:
 			if index >= events.actions(event).size():
 				return  # the last word of a deleted action
 			if parts.size() == 2:
+				var action: Dictionary = events.actions(event)[index]
+				var spec: Dictionary = EventRegistry.ACTIONS[action["type"]]["fields"][parts[1]]
+				if spec["kind"] in Assets.FILE_KINDS:
+					_bring_file(event, index, "", parts[1], spec["kind"], value)
+					return
 				error = events.set_action_value(event, index, parts[1], value)
 			else:
 				var specs := _params_of(events.actions(event)[index])
 				if specs.has(parts[2]) and specs[parts[2]]["kind"] in Assets.FILE_KINDS:
-					_bring_file(event, index, parts[2], specs[parts[2]]["kind"], value)
+					_bring_file(event, index, parts[2], "", specs[parts[2]]["kind"], value)
 					return
 				error = events.set_action_param(event, index, parts[2], value)
 	_tell(error)
 
 
-## Changes the action when the file is ready, if it still has this parameter then.
-func _bring_file(event: String, index: int, param: String, kind: String, value: Variant) -> void:
+## Changes the action when the file is ready, if it still has this parameter of a node, or this field of
+## its own, then.
+func _bring_file(
+	event: String, index: int, param: String, field: String, kind: String, value: Variant
+) -> void:
 	var before: Dictionary = _model.events.actions(event)[index]
 	var node: Variant = before.get("node")
 	var type := _model.node_type(str(node))
@@ -481,7 +499,10 @@ func _bring_file(event: String, index: int, param: String, kind: String, value: 
 			if not is_there and actions.has(before):
 				place = actions.find(before)  # it was moved
 			var action: Variant = actions[place] if place < actions.size() else null
-			if _type_of(action) != "node" or not is_same(action.get("node"), node):
+			if _type_of(action) != _type_of(before) or not is_same(action.get("node"), node):
+				return
+			if field != "":
+				_tell(_model.events.set_action_value(event, place, field, path))
 				return
 			var values: Variant = action.get("values")
 			if _model.node_type(str(node)) == type and values is Dictionary and values.has(param):
@@ -600,6 +621,27 @@ func _create_list() -> Control:
 		actions.add_child(button)
 	add_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return panel
+
+
+## Straight to the speakers: the virtual microphone gets the sound only from the event itself.
+func _listen(event: String, index: int) -> void:
+	if listener.playing:
+		listener.stop()
+		return
+	var actions := _model.events.actions(event)
+	if index >= actions.size() or _type_of(actions[index]) != "sound":
+		return
+	var path := str(actions[index].get("file", ""))
+	var volume: Variant = actions[index].get("volume", 0.0)
+	if path == "":
+		_tell("Choose a sound file first.")
+		return
+	listener.stream = SoundFiles.stream(Assets.resolve(path, _model.path.get_base_dir()))
+	if listener.stream == null:
+		_tell("'%s' %s." % [path, SoundFiles.NOT_READABLE])
+		return
+	listener.volume_db = volume if ParamSpec.is_number(volume) else 0.0
+	listener.play()
 
 
 static func _add_small(line: Container, text: String, tooltip: String, action: Callable) -> Button:

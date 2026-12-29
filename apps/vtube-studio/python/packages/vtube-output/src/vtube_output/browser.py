@@ -57,7 +57,7 @@ class BrowserSource:
         with self._condition:
             return self._has_viewers()
 
-    def send(self, frame: Frame) -> None:
+    def send(self, frame: Frame, timestamp_us: int = 0) -> None:
         with self._condition:
             if frame is not self._last:
                 self._last = self._frame = frame

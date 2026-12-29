@@ -43,6 +43,7 @@ On the start screen, choose a template and press "Create project", then "Start a
 | [Scenes](docs/scenes.md) | 3D objects, images, texts, cameras, motion |
 | [Face and hand tracking](docs/tracking.md) | objects that follow the face and hands, calibration |
 | [Avatars](docs/avatars.md) | 2D and 3D characters, mouth driven by voice |
+| [Voice](docs/voice.md) | sound nodes, voice effects, the virtual microphone |
 | [Events](docs/events.md) | changes on a key, a smile, a gesture or a timer |
 | [Scripts](docs/scripts.md) | behavior in Lua |
 | [Keyboard shortcuts](docs/shortcuts.md) | all the keys of the editor |

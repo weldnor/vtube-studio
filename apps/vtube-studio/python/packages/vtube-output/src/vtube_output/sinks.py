@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 import numpy.typing as npt
 
+from .audio_buffer import Samples
 from .environment import find_problem, instructions
 
 log = logging.getLogger("vtube.output")
@@ -29,9 +30,20 @@ class Sink(Protocol):
         """Whether anybody sees the picture. Godot sends no frames to an output nobody watches."""
         ...
 
-    def send(self, frame: Frame) -> None: ...
+    def send(self, frame: Frame, timestamp_us: int = 0) -> None:
+        """`timestamp_us` is when the camera took the frame."""
+        ...
 
     def close(self) -> None: ...
+
+
+@runtime_checkable
+class SoundSink(Protocol):
+    """A sink that takes the sound together with the picture."""
+
+    def hear(self, samples: Samples, timestamp_us: int, sequence: int) -> None:
+        """Called from the thread that receives the packets."""
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +58,8 @@ class Mode:
     # Folder and beginning of the name of a video file, empty for the other outputs. Another folder or
     # project is for the next recording, so it does not make the mode different.
     file: str = field(default="", compare=False)
+    # The video gets the sound of the application. Only when the user asked for it.
+    has_sound: bool = False
 
     @property
     def shape(self) -> tuple[int, int, int]:
@@ -63,9 +77,12 @@ class Mode:
         file = message.get("file", "")
         if not isinstance(file, str):
             raise ValueError("'file' must be the beginning of a path")  # noqa: TRY004
+        has_sound = message.get("sound", False)
+        if not isinstance(has_sound, bool):
+            raise ValueError("'sound' must be true or false")  # noqa: TRY004
         try:
             size = int(message["width"]), int(message["height"])
-            mode = cls(*size, float(message["fps"]), device, is_transparent, file)
+            mode = cls(*size, float(message["fps"]), device, is_transparent, file, has_sound)
         except (KeyError, TypeError, ValueError) as error:
             raise ValueError(f"bad output settings: {error!r}") from error
         if min(mode.width, mode.height, mode.fps) <= 0:
@@ -91,7 +108,7 @@ class VirtualCamera:
             raise OutputError(problem) from error
         self.name = str(self._camera.device)
 
-    def send(self, frame: Frame) -> None:
+    def send(self, frame: Frame, timestamp_us: int = 0) -> None:
         self._camera.send(frame)
 
     def close(self) -> None:
@@ -107,7 +124,7 @@ class NullSink:
     def __init__(self, mode: Mode) -> None:
         pass
 
-    def send(self, frame: Frame) -> None:
+    def send(self, frame: Frame, timestamp_us: int = 0) -> None:
         pass
 
     def close(self) -> None:

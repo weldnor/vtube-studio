@@ -10,8 +10,9 @@ const AVATAR_EXTENSIONS: Array[String] = ["vrm"]
 const IMAGE_EXTENSIONS: Array[String] = ["png", "jpg", "jpeg", "webp"]
 const LUT_EXTENSIONS: Array[String] = ["cube"]
 const SCRIPT_EXTENSIONS: Array[String] = ["lua"]
+const SOUND_EXTENSIONS: Array[String] = ["wav", "ogg", "mp3"]
 ## Kinds of parameters that hold a path to a file, see `ParamSpec`.
-const FILE_KINDS: Array[String] = ["model", "avatar", "image", "lut", "script"]
+const FILE_KINDS: Array[String] = ["model", "avatar", "image", "lut", "script", "sound"]
 
 
 ## Extensions of the files for a kind of `FILE_KINDS`, or for "picture", an image of a node.
@@ -27,6 +28,8 @@ static func extensions_of(kind: String) -> Array[String]:
 			return LUT_EXTENSIONS
 		"script":
 			return SCRIPT_EXTENSIONS
+		"sound":
+			return SOUND_EXTENSIONS
 	return []
 
 

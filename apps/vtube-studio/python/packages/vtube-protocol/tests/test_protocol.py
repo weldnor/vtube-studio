@@ -1,5 +1,6 @@
 import io
 
+import numpy as np
 import pytest
 from vtube_protocol import (
     FACE_MOVEMENTS,
@@ -11,11 +12,13 @@ from vtube_protocol import (
     ProtocolError,
     now_us,
     pack,
+    pack_audio,
     pack_control,
     pack_expression,
     pack_image,
     pack_pose,
     read_packet,
+    unpack_audio,
     unpack_control,
     unpack_expression,
     unpack_header,
@@ -49,6 +52,21 @@ def test_expression_roundtrip() -> None:
         unpack_expression(body[:-1])
     with pytest.raises(ProtocolError):
         pack_expression(7, 8, values[:-1], True)
+
+
+def test_audio_roundtrip() -> None:
+    samples = np.linspace(-1, 1, 960, dtype=np.float32).reshape(480, 2)
+    packet = pack_audio(3, 1_000_000, samples)
+    header, body = read_packet(io.BytesIO(packet).read)
+    assert (header.type, header.format) == (PacketType.AUDIO, PixelFormat.F32)
+    assert (header.frame_id, header.timestamp_us) == (3, 1_000_000)
+    assert (header.width, header.height, header.length) == (2, 480, 3840)
+    assert np.array_equal(unpack_audio(header, body), samples)
+    assert pack_audio(3, 1_000_000, samples.tobytes()) == packet
+    with pytest.raises(ProtocolError):
+        unpack_audio(header, body[:-4])
+    with pytest.raises(ProtocolError):
+        pack_audio(3, 1_000_000, b"12345")
 
 
 def test_movements_of_the_face_are_unique() -> None:

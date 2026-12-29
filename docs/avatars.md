@@ -52,5 +52,6 @@ The camera does not see the mouth in bad light or behind a hand. Then the microp
 The loudness adapts to the noise of the room and to your voice. The "Voice" group in the "Tracking" panel shows live values and tells why there is no voice.
 Music from speakers and other people's speech move the mouth too: headphones help.
 
-The microphone is open only while the voice is needed by the scene on the air, a script or the open "Voice" group. The sound is not recorded or sent anywhere.
+The microphone is open only while the voice is needed by the scene on the air, an event, a script, the open "Voice" group or the [sound nodes](voice.md).
+Moving the mouth does not record the sound or send it anywhere. It leaves vtube-studio only if you turn that on, see [Privacy](voice.md#privacy).
 Another microphone or "Off" is chosen in "Settings" → "Microphone on this computer".
