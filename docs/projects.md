@@ -9,11 +9,11 @@ and the file changes only after saving. If "Virtual camera" was turned off with 
   a name and a folder, and press "Create project". The project is an independent copy, the template does not change.
   Every project has a folder of its own: the name "Stream" gives `Stream/Stream.vtube`, the full path is shown under the "Folder" field.
   Projects created earlier in a shared folder open as before.
-- **Open:** "Open project..." or the "Recent projects" list. In the editor, use "Open..."; the "vtube-studio" title
+- **Open:** "Open project..." or the "Recent projects" list. In the editor, use "Open another project..." in the menu of the project name; the "vtube-studio" title
   at the top left returns to the start screen and stops the outputs.
-- **Switch during a call:** open another project with "Open...". If the output size and FPS are the same,
+- **Switch during a call:** open another project from the menu of the project name. If the output size and FPS are the same,
   the virtual camera stays open; if they differ, the application asks first.
-- **Save:** `Ctrl+S`. "Unsaved changes" next to the name means there is something to save; the application asks about it before closing.
+- **Save:** `Ctrl+S`. A yellow dot next to the name means there is something to save; the application asks about it before closing.
 - **After a crash:** the application restarts by itself and brings back the project with the latest changes and the outputs that were on.
   If there was no restart, it offers to restore the changes ("Restore") the next time the project is opened.
 

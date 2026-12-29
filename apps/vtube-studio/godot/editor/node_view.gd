@@ -14,6 +14,7 @@ signal sound_requested(id: String, action: SoundPanel.Action)
 ## Only from a Microphone node. The choice is a setting of the application, see `MicrophoneList`.
 signal microphone_chosen(choice: String)
 
+const MAX_ERROR := 140  # letters that are shown on the node
 const PORT_TYPES: Dictionary = {"video": 0, "mask": 1, "audio": 2}
 const PORT_COLORS: Dictionary = {
 	"video": Color("f0c75e"), "mask": Color("d8d8dc"), "audio": Color("6cc46a")
@@ -192,13 +193,17 @@ func show_muted(muted: bool) -> void:
 	_title_label().queue_redraw()
 
 
-## Long instructions are next to the graph, the node only tells what is wrong.
+## Long instructions are next to the graph and other long texts in the tooltip, the node only tells what is
+## wrong.
 func show_error(text: String) -> void:
 	_error_text = text
 	var lines := text.split("\n")
 	var is_long := "\n  1. " in text
 	_error.text = lines[0].get_slice(". ", 0).trim_suffix(".") + ". See the steps on the right." \
 		if is_long else text
+	if not is_long and (lines.size() > 1 or text.length() > MAX_ERROR):
+		_error.text = NoticeCard.beginning(text) + " …"
+	_error_box.tooltip_text = "" if _error.text == text else text
 	_error_box.visible = text != ""
 	_update_style()
 	size.y = 0  # shrink back to the content

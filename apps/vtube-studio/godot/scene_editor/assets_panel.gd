@@ -377,8 +377,10 @@ func _on_add() -> void:
 func _create_line() -> Control:
 	var bar := PanelContainer.new()
 	bar.add_theme_stylebox_override("panel", AppTheme.box(AppTheme.PANEL, 0, 10, 6))
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 4)
+	# In a narrow window the search goes to the second row.
+	var line := HFlowContainer.new()
+	line.add_theme_constant_override("h_separation", 4)
+	line.add_theme_constant_override("v_separation", 4)
 	bar.add_child(line)
 	for key: String in FILTERS:
 		var button := Button.new()
@@ -391,12 +393,9 @@ func _create_line() -> Control:
 		line.add_child(button)
 	filters["unused"].tooltip_text = "Files of the project that nothing uses"
 	filters["all"].set_pressed_no_signal(true)
-	var space := Control.new()
-	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(space)
 	search.placeholder_text = "Search"
 	search.clear_button_enabled = true
-	search.custom_minimum_size.x = 100
+	search.custom_minimum_size.x = 140
 	search.add_theme_font_size_override("font_size", 13)
 	search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	search.text_changed.connect(func(_text: String) -> void: _show_tiles())
