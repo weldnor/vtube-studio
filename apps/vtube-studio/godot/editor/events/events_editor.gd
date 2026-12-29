@@ -561,10 +561,11 @@ func _show_rows(ids: PackedStringArray) -> void:
 		row.enabled.set_pressed_no_signal(is_same(_model.events.value(id, "enabled"), true))
 		row.button.text = _model.events.title(id)
 		row.button.set_pressed_no_signal(id == selected)
-		row.cause.text = _cause(_model.events.trigger(id))
+		row.cause.text = cause(_model.events.trigger(id))
 
 
-static func _cause(trigger: Dictionary) -> String:
+## In a few words, the key itself for a key.
+static func cause(trigger: Dictionary) -> String:
 	var type := str(trigger.get("type"))
 	if type == "key" and str(trigger.get("key", "")) != "":
 		return trigger["key"]

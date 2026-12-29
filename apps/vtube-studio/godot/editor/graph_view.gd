@@ -228,6 +228,16 @@ func select_only(ids: PackedStringArray, frame_ids: PackedStringArray = []) -> v
 	selection_changed.emit()
 
 
+## Selects the node and moves it to the middle of the view.
+func show_node(id: String) -> void:
+	if not views.has(id):
+		return
+	select_only([id])
+	var view: NodeView = views[id]
+	scroll_offset = (view.position_offset + view.size / 2.0) * zoom - size / 2.0
+	grab_focus()
+
+
 ## `at` is a point of this control.
 func open_menu(at: Vector2) -> void:
 	_add_at = to_graph(at)

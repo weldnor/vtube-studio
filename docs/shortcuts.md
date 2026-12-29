@@ -63,3 +63,19 @@ On all tabs:
 | `Ctrl+Z`, `Ctrl+Shift+Z` | undo, redo |
 | `Ctrl+S` | save the project |
 | `F3` | FPS and latency over the preview |
+| `Ctrl+P` | go to a scene, an object, a node, an event or a script by its name |
+| `Ctrl+Shift+P` | command palette |
+
+## Command palette
+
+`Ctrl+P` opens a search field over the editor. Type a part of a name, choose with the arrows and press `Enter`, or click a line.
+`Esc` closes it. Several words narrow the search, and letters of a name in the right order are enough: `bblr` finds "Background blur".
+
+`Ctrl+Shift+P`, or `>` at the beginning of the text, finds commands instead: add a node or an object, start the outputs, take a photo,
+run an event, play a pose or a sound. The keys of a command are shown next to it. The list has only what can be done now:
+"Delete the object" needs a selected object on the "Scene" tab.
+
+Commands with the mark "On air" change the running outputs at once. What they show or play is not saved in the project;
+"Reset what events, scripts and commands changed" takes it back.
+
+Both are in the menu of the project name too.
