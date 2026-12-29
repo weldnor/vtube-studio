@@ -83,10 +83,11 @@ class Child:
     crashes: list[float] = field(default_factory=list)
     # Added to the command when the process is started again after a crash.
     restart_arguments: Sequence[str] = ()
+    environment: dict[str, str] | None = None  # None is the same as here
 
     def start(self) -> None:
         # In its own group, so that Ctrl+C reaches only the launcher, which stops the children.
-        options: dict[str, Any] = {}
+        options: dict[str, Any] = {"env": self.environment}
         if sys.platform == "win32":
             options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
         else:

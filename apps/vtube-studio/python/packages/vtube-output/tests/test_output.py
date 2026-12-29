@@ -1,12 +1,14 @@
+import hashlib
 import socket
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from vtube_output import driver
 from vtube_output.environment import find_problem, instructions
 from vtube_output.output import Output, placeholder
 from vtube_output.sinks import Frame, Mode, OutputError
@@ -308,3 +310,70 @@ def test_every_os_has_instructions() -> None:
     assert "OBS Studio 30" in instructions("darwin")
     assert "OBS Studio" in instructions("win32")
     assert "exclusive_caps=1" in instructions("linux")
+
+
+def install_with(
+    monkeypatch: pytest.MonkeyPatch, install: Callable[[Callable[[str], None]], str]
+) -> list[dict[str, Any]]:
+    """The replies to a request for the driver, up to the last one."""
+    monkeypatch.setattr(driver, "install", install)
+    output = Output(0, FakeSink)
+    thread = threading.Thread(target=output.run)
+    thread.start()
+    client = Client(output.port)
+    client.sock.sendall(pack_control({"type": "install_driver", "output": "out"}))
+    replies = [client.expect("driver")]
+    while replies[-1]["state"] == "installing":
+        replies.append(client.expect("driver"))
+    client.close()
+    output.stop()
+    thread.join(timeout=5)
+    return replies
+
+
+def test_driver_is_installed_on_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    def install(progress: Callable[[str], None]) -> str:
+        progress("50%")
+        return ""
+
+    replies = install_with(monkeypatch, install)
+    assert [(r["state"], r["message"]) for r in replies] == [
+        ("installing", "50%"),
+        ("installed", ""),
+    ]
+    assert replies[0]["output"] == "out"
+
+
+def test_failed_installation_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    def install(progress: Callable[[str], None]) -> str:
+        raise driver.DriverError("cancelled")
+
+    assert install_with(monkeypatch, install)[-1]["message"] == "cancelled"
+
+
+def test_missing_driver_tells_what_can_be_installed() -> None:
+    def fail(mode: Mode) -> FakeSink:
+        raise OutputError("no driver", "OBS Studio")
+
+    output = Output(0, fail)
+    thread = threading.Thread(target=output.run)
+    thread.start()
+    client = Client(output.port)
+    client.open()
+    assert client.expect("error")["installable"] == "OBS Studio"
+    client.close()
+    output.stop()
+    thread.join(timeout=5)
+
+
+def test_download_is_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "file").write_bytes(b"driver")
+    monkeypatch.setattr(driver, "OBS_URL", tmp_path.as_uri())
+    target = tmp_path / "target"
+    target.mkdir()
+    shown: list[str] = []
+    good = driver.Download("file", hashlib.sha256(b"driver").hexdigest())
+    assert driver.fetch(good, target, shown.append).read_bytes() == b"driver"
+    assert shown[-1].endswith("100%")
+    with pytest.raises(driver.DriverError, match="checksum"):
+        driver.fetch(driver.Download("file", "0" * 64), target, shown.append)

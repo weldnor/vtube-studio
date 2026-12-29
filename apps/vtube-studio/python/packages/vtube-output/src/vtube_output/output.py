@@ -23,6 +23,7 @@ from vtube_protocol import (
     unpack_control,
 )
 
+from . import driver
 from .sinks import HOST, Frame, Mode, OutputError, Sink, VirtualCamera
 
 log = logging.getLogger("vtube.output")
@@ -141,19 +142,20 @@ class Channel:
         except Exception:
             log.exception("cannot close output '%s'", self.id)
 
-    def _fail(self, code: str, message: str) -> None:
+    def _fail(self, code: str, message: str, installable: str = "") -> None:
         """Report the error and wait for the next request."""
         with self._condition:
             if not self._requested:
                 self._wanted = None
-        self._reply({"type": "error", "code": code, "output": self.id, "message": message})
+        reply = {"type": "error", "code": code, "output": self.id, "message": message}
+        self._reply(reply | ({"installable": installable} if installable else {}))
 
     def _open(self, mode: Mode) -> Sink | None:
         try:
             sink = self._create_sink(mode)
         except OutputError as error:
             log.error("%s", error)
-            self._fail(f"{_kind(mode)}_unavailable", str(error))
+            self._fail(f"{_kind(mode)}_unavailable", str(error), error.installable)
             return None
         except Exception as error:
             log.exception("cannot open output '%s'", self.id)
@@ -246,6 +248,7 @@ class Output:
         self._client: socket.socket | None = None
         self._send_lock = threading.Lock()  # channels reply from their own threads
         self._channels: dict[str, Channel] = {}
+        self._installing = threading.Lock()
 
     def run(self) -> None:
         """Open outputs outlive the connection: Godot may restart meanwhile."""
@@ -327,6 +330,34 @@ class Output:
                     sent = message
                 elif message.get("type") in ("open", "close"):
                     self._switch(message)
+                elif message.get("type") == "install_driver":
+                    threading.Thread(
+                        target=self._install_driver,
+                        args=(message.get("output"),),
+                        name="install-driver",
+                        daemon=True,
+                    ).start()
+
+    def _install_driver(self, output_id: Any) -> None:
+        """Tells the progress to the output that needs the driver. One installation at a time."""
+
+        def tell(state: str, text: str = "") -> None:
+            self._control({"type": "driver", "output": output_id, "state": state, "message": text})
+
+        if not self._installing.acquire(blocking=False):
+            return
+        try:
+            left = driver.install(lambda text: tell("installing", text))
+        except driver.DriverError as error:
+            log.error("%s", error)
+            tell("failed", str(error))
+        except Exception as error:
+            log.exception("cannot install the driver")
+            tell("failed", f"Cannot install the virtual camera: {error}")
+        else:
+            tell("installed", left)
+        finally:
+            self._installing.release()
 
     def _switch(self, message: dict[str, Any]) -> None:
         output_id = message.get("output")

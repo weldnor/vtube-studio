@@ -353,6 +353,40 @@ func test_start_all_and_device_error() -> void:
 	stop()
 
 
+func test_install_the_driver() -> void:
+	await start()
+	await create("Call")
+	var editor := app.editor
+	var row: OutputsPanel.Row = editor.outputs.rows["virtual_camera"]
+	editor.toggle_output("virtual_camera", true)
+	await until(func() -> bool: return not output.of_type("open").is_empty())
+	var failed := {"type": "error", "output": "virtual_camera", "message": "No driver"}
+	output.send(failed)
+	check(await until(func() -> bool: return row.card.visible), "the error")
+	check(not row.install.visible, "nothing to install")
+	output.send(failed.merged({"installable": "OBS Studio"}))
+	check(await until(func() -> bool: return row.install.visible), "the application can help")
+	check_eq(row.install.text, "Install OBS Studio", "what it installs")
+	check(output.of_type("install_driver").is_empty(), "not without the user")
+	row.install.pressed.emit()
+	check(
+		await until(func() -> bool: return not output.of_type("install_driver").is_empty()), "asked"
+	)
+	check(not row.install.visible and not row.card.button.visible, "busy")
+	var driver := {"type": "driver", "output": "virtual_camera"}
+	output.send(driver.merged({"state": "installing", "message": "Downloading: 5%"}))
+	check(await until(func() -> bool: return row.card.text.text == "Downloading: 5%"), "progress")
+	output.send(driver.merged({"state": "failed", "message": "Cancelled"}))
+	check(await until(func() -> bool: return row.card.text.text == "Cancelled"), "failed")
+	check(row.install.visible and row.card.button.visible, "may try again")
+	row.install.pressed.emit()
+	output.controls.clear()
+	output.send(driver.merged({"state": "installed", "message": ""}))
+	check(await until(func() -> bool: return not output.of_type("open").is_empty()), "opened again")
+	check(not row.card.visible, "no error")
+	stop()
+
+
 func test_outputs_need_the_output_node() -> void:
 	await start()
 	await create("Call")

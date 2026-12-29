@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from vtube_launcher import bundle
+from vtube_launcher.__main__ import find_godot
 
 
 def test_sources_run_modules_with_python() -> None:
@@ -54,3 +55,13 @@ def test_run_module_passes_arguments_and_exit_code(
 def test_run_module_refuses_other_modules(capsys: pytest.CaptureFixture[str]) -> None:
     assert bundle.run_module(["vtube", "--run-module", "os"]) == 2
     assert "usage" in capsys.readouterr().out
+
+
+def test_bundled_godot_goes_before_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GODOT", sys.executable)
+    assert find_godot(None) == sys.executable
+    monkeypatch.setattr(bundle, "bundled_godot", lambda: tmp_path / "vtube-studio.exe")
+    assert find_godot(None) == str(tmp_path / "vtube-studio.exe")
+    assert find_godot(sys.executable) == sys.executable
