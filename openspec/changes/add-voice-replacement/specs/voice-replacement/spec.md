@@ -29,31 +29,69 @@ The application SHALL download the runtime and only the models that are used its
 - **WHEN** the user adds "Voice changer" for the first time
 - **THEN** the application asks to download the model and the runtime and shows their size
 
-#### Scenario: More files for an own voice
-- **WHEN** MeanVC2 works and the user adds the first voice from a recording
-- **THEN** the application asks to download the speaker encoder and shows its size
+#### Scenario: Another model
+- **WHEN** a model that is not downloaded yet is needed, by the choice of the user or by "Automatic"
+- **THEN** the application asks again and shows the size of its files, with the speaker encoder for MeanVC2
 
 #### Scenario: Not downloaded
 - **WHEN** the user refuses, or the download fails or is damaged
 - **THEN** the voice passes through unchanged and the node says why and offers to try again
 
-### Requirement: Ready voices
-The node SHALL offer a list of ready voices, each with a preview. The application MUST offer only voices whose recordings have a license that allows it, MUST name their source, and MUST NOT offer voices of public figures.
-
-#### Scenario: Choosing a voice
-- **WHEN** the user chooses a ready voice
-- **THEN** the voice is converted to it with either model, without any other file
-
-### Requirement: Voice from a recording
-The user SHALL be able to add a voice from an MP3, WAV or OGG file with speech. The recording MUST stay on the computer. The application MUST say that the voice of another person needs their consent.
+### Requirement: Voice from a sample
+The node SHALL take the new voice from its "sample" input, which a "Sound file" node with an MP3, WAV or OGG file is linked to. The whole file MUST be used, whether it plays or not. The recording MUST NOT leave the computer for the conversion. The node MUST say that the voice of another person needs their consent.
 
 #### Scenario: Good recording
-- **WHEN** the user chooses a file with enough clean speech
-- **THEN** the new voice is in the list and works at once
+- **WHEN** the user links a "Sound file" with enough clean speech to "sample"
+- **THEN** the voice is converted to the voice of the file with either model
+
+#### Scenario: Another file
+- **WHEN** the user chooses another file in the linked "Sound file"
+- **THEN** the voice changes to the one of the new file
 
 #### Scenario: Bad recording
-- **WHEN** the file has too little speech
-- **THEN** the application says what is wrong and the previous voice stays
+- **WHEN** the file has less than 5 seconds of speech without the pauses
+- **THEN** the voice passes through unchanged and the node says how much speech was found and how much is needed
+
+#### Scenario: Short recording
+- **WHEN** the file has from 5 to 10 seconds of speech
+- **THEN** the voice is converted and the node advises a longer recording
+
+#### Scenario: Long recording
+- **WHEN** the file has more than 30 seconds of speech
+- **THEN** the first 30 seconds are used
+
+#### Scenario: No sample
+- **WHEN** nothing is linked to "sample"
+- **THEN** the voice passes through unchanged, the node says what to link, and the project has no error
+
+### Requirement: Silence while learning
+While the model learns the voice of the user, the node SHALL give silence and MUST NOT let the unchanged voice through. The node MUST say that the others hear nothing yet.
+
+#### Scenario: First words in a call
+- **WHEN** OpenVoice V2 works and the user says the first words after the start
+- **THEN** the virtual microphone is silent until the voice is learnt, and then gives the new voice
+
+### Requirement: Constant sound
+A sound port SHALL be a stream unless its node type marks it as a constant. The output of "Sound file" and the input "sample" MUST be constants. A constant MUST be accepted by any sound input, and a stream MUST NOT be accepted by a constant input. A link into a constant input MUST look different from the others.
+
+#### Scenario: Microphone as a sample
+- **WHEN** the user drags a link from "Microphone" or from an effect to "sample"
+- **THEN** the link is not made and the editor says that a "Sound file" is needed
+
+#### Scenario: File as a stream
+- **WHEN** the user links "Sound file" to an effect
+- **THEN** it works as before
+
+#### Scenario: Wrong link in a project file
+- **WHEN** a project has a link from a stream to "sample"
+- **THEN** the project shows an error that names the node and the input
+
+### Requirement: Export with a voice
+The export of a project SHALL say which files are samples of a voice before it writes the archive.
+
+#### Scenario: Project with a sample
+- **WHEN** the user exports a project where a "Sound file" is linked to "sample"
+- **THEN** the dialog names the file and says that whoever gets the project gets the recording
 
 ### Requirement: Trying a voice
 The user SHALL be able to record a phrase and hear it in the chosen voice while no output is on.

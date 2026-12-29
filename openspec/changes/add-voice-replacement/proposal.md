@@ -9,8 +9,11 @@ on it and it needs its own decisions about the runtime and the downloads.
 ## What changes
 
 - A "Voice changer" node that sends the dry voice to a local process and returns it in another voice.
-- The voice is chosen from a list of ready ones, or taken from a short recording of the user (MP3, WAV or OGG). Nothing
-  is trained.
+- The voice is taken from a short recording: a "Sound file" node linked to the "sample" input of the voice changer.
+  Nothing is trained, and there are no ready voices.
+- Ports know whether their sound is a constant or a stream: a file is known as a whole, a microphone is not. "sample"
+  takes only a constant.
+- The export of a project says that a recording of a voice goes with it.
 - Two models: OpenVoice V2 on a GPU and MeanVC2 on a processor. The application suggests one for the computer, the user
   may take the other.
 - The application downloads the model and the runtime itself, after the user agrees and sees the size.
@@ -29,7 +32,8 @@ Depends on `add-virtual-microphone`: the audio graph, the virtual microphone and
 
 ## Impact
 
-- Code: a new package `vtube-voice`, a node in `godot/graph/node_registry.gd`, `godot/audio/`, `vtube-launcher` (starts
+- Code: a new package `vtube-voice`, a node and the constant ports in `godot/graph/node_registry.gd`, the links in
+  `godot/editor/graph_view.gd`, `godot/editor/export_dialog.gd`, `godot/audio/`, `vtube-launcher` (starts
   the process), `docs/voice.md`.
 - Dependencies: ONNX Runtime and the chosen model (OpenVoice V2 or MeanVC2), downloaded only when the node is used.
 - Systems: Windows is measured, with a GPU and with a processor only. Linux and macOS are not; MeanVC2 needs no GPU

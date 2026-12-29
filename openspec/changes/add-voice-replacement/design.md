@@ -11,8 +11,7 @@
 
 Goals: another voice in a call, on the computer of the user, without looking for models or converting them.
 
-Non-goals: training models, RVC voices, a cloud service, an input of the node for a sample from "Sound file" (the
-choice of a file in the node gives the same).
+Non-goals: training models, RVC voices, a cloud service, ready voices, effects between "Sound file" and "sample".
 
 ## Decisions
 
@@ -31,7 +30,7 @@ published package (releases and versions to keep in step, for a few kilobytes of
 |---|---|---|
 | For | computers with a GPU, any language | computers without one, English and Chinese |
 | Runs on | DirectML | processor, 2 threads |
-| Download | 66 MB | 56 MB as int8, 17 MB more and a 387 MB speaker encoder for own voices |
+| Download | 66 MB | 460 MB: 56 MB as int8, 17 MB to read a sample and a 387 MB speaker encoder |
 | License | MIT | Apache-2.0, the speaker encoder CC BY-SA 3.0 |
 | Sound | 22 kHz | 16 kHz |
 
@@ -50,13 +49,37 @@ Rejected: only OpenVoice V2 (nothing for computers without a GPU); only MeanVC2 
 wrong); choosing by the language of the user (the application does not know it); RVC (every voice must be trained, and
 voices come as `.pth` files that hold pickled code).
 
-### 3. Voices
+### 3. The voice is a sample from "Sound file"
 
-Each model has its own numbers for a voice. The ready voices ship with the numbers for both and a short preview; their
-recordings come from open speech corpora with attribution. For a voice of the user a copy of the recording is kept in
-the data folder, not in the project, so that its numbers can be made for the other model later. The docs and the dialog say that the voice of another person needs their consent.
+"Voice changer" has two sound inputs: "audio" is the voice to change, "sample" is the voice to change it to. A dropped
+MP3 already makes a "Sound file" node, and "Sound recording" → "Use as a Sound file" makes one from the microphone. The
+file is read as a whole, so "Play", "Loop" and "Volume" of the node do not matter for the sample.
 
-Rejected: a catalog that users fill (the consent of the owners cannot be checked).
+The type of both inputs stays `audio`. A port is a stream unless it is marked as a constant:
+
+- the output of "Sound file" is marked: its sound is known as a whole;
+- the input "sample" is marked: it takes only a constant.
+
+A constant goes where a stream is expected, so "Sound file" works with effects as before. A stream does not go into
+"sample", and the editor says why. `camera_only` of "Person mask" is a limit of the same kind. The output of an effect is
+a stream, also after a file. A link into a constant input is drawn dashed: nothing flows through it.
+
+"sample" is optional for the graph, so that a missing link is not an error of the project: the voice passes through
+unchanged and the node says what to link.
+
+The length counts only speech, without the pauses. Less than 5 seconds is refused, less than 10 works with a note that
+a longer recording is closer to the voice, and only the first 30 seconds are used. 10-30 seconds is what the docs
+advise. Others do about the same: the code of OpenVoice refuses 5 seconds of speech and less, GPT-SoVITS takes 3-10
+seconds, XTTS uses 10 by default and F5-TTS cuts at 12. MeanVC2 names no length, so task 2.9 checks these numbers.
+
+Each model has its own numbers for a voice. They are made once for a file and a model, and kept in the data folder by
+the checksum of the file. The recording is a file of the project like a picture, so the export takes it along. The
+export says so, and the docs and the node say that the voice of another person needs their consent.
+
+Rejected: a "Voice" node with a port type of its own (one more node and type for what a file already is); a choice of a
+file in the voice changer (not seen in the graph, and a second way to add a sound); ready voices (recordings, licenses
+and previews to keep, for voices that others have too); a catalog that users fill (the consent of the owners cannot be
+checked).
 
 ### 4. ONNX Runtime
 
@@ -79,9 +102,15 @@ Rejected: delaying the picture without asking (the user sees themselves late in 
   30%. Mitigation: a note on the node and "Try it" before a call.
 - No GPU: a step of OpenVoice V2 needs 460-520 ms on an i5-11600 for 163 ms of sound. Mitigation: MeanVC2.
 - Two models are twice the work to test and to keep. Mitigation: one interface and the same tests for both.
-- The speaker encoder is CC BY-SA 3.0. Mitigation: it is downloaded from its page and not shipped, with attribution.
+- The speaker encoder is CC BY-SA 3.0. Mitigation: it is downloaded from its page and not shipped, with attribution. Every
+  user of MeanVC2 needs it.
+- Without ready voices the node does nothing until the user has a recording. Mitigation: the node says what to link, and
+  the docs show how to record a sample.
+- MeanVC2 needs 460 MB, most of it for the speaker encoder. Mitigation: the size is shown before the download.
+- A project that is sent to others carries the recording of a voice. Mitigation: the export says so.
 - OpenVoice V2 takes the GPU from the renderer. Mitigation: 18 ms of every 81 ms here; measure the FPS with the final node.
-- OpenVoice V2 needs a profile of the voice of the user too. The measurements took it from the whole phrase; the node
+- OpenVoice V2 needs a profile of the voice of the user too. While it learns, the output is silent, so that the real
+  voice is not heard in a call by accident. The measurements took it from the whole phrase; the node
   has to learn it from the first seconds, and this is not measured yet.
 - The ONNX files are made by a third party. Mitigation: a pinned revision and checksums.
 
