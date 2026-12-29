@@ -577,7 +577,7 @@ func test_removed_scripts_take_their_changes_along() -> void:
 func test_examples_of_the_docs() -> void:
 	var page := ProjectSettings.globalize_path("res://").path_join("../../../docs/scripts.md")
 	var parts := FileAccess.get_file_as_string(page).replace("\r\n", "\n").split("```lua\n")
-	check_eq(parts.size(), 6, "five examples")
+	check_eq(parts.size(), 7, "six examples")
 	var examples: Array = Array(parts).slice(1).map(
 		func(part: String) -> String: return part.get_slice("```", 0)
 	)
@@ -614,6 +614,22 @@ func test_examples_of_the_docs() -> void:
 	check(field("box", "energy") != 1.0, "the timer works")
 	check(field("ball", "energy") != brightness, "the other object hears it")
 	check_eq(texts(), [], "log of the timer")
+	stop()
+
+	# The bones.
+	model = ProjectModel.new()
+	live = LiveGraph.new()
+	start({"main/me": examples[5]})
+	tick()
+	var me: SceneObject = live.stage.runtimes["main"].objects["me"]
+	check(me.data.has("bone:Head"), "nods")
+	press("F5")
+	check((me.content as SceneAvatar).poses.is_playing_once(), "waves")
+	press("F6")
+	check_eq(me.data["pose"], "res://assets/poses/sit.vrma", "sits")
+	press("F6")
+	check_eq(me.data["pose"], "", "stands")
+	check_eq(texts(), [], "log of the bones")
 	stop()
 
 
