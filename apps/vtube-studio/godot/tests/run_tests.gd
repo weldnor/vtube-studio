@@ -10,7 +10,7 @@ const SUITES: Array[String] = [
 const RENDER_SUITES: Array[String] = [
 	"render", "live_graph", "events", "scripts", "links", "session", "sound_show", "editor", "scene_editor", "app",
 	"events_tab", "script_editor", "avatar_app", "avatars", "poses",
-	"thumbnails", "bottom_panel", "assets_panel"
+	"palette", "thumbnails", "bottom_panel", "assets_panel"
 ]
 
 

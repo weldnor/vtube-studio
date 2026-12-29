@@ -52,11 +52,16 @@ func _init(model: ProjectModel, show: LiveShow) -> void:
 
 func show_event(id: String) -> void:
 	_event = id
+	test_button.disabled = not can_test(id)
+	_show_live()
+
+
+## Whether the event has no mistakes and there is something to do it with.
+func can_test(id: String) -> bool:
 	var is_broken := _model.event_problems.any(
 		func(problem: EventChecker.Problem) -> bool: return problem.event == id
 	)
-	test_button.disabled = id == "" or is_broken or _model.working == null
-	_show_live()
+	return id != "" and not is_broken and _model.working != null
 
 
 ## Why the global keys do not work, if some event wants them.

@@ -13,6 +13,23 @@ const SCRIPT_BUTTON := 1
 signal script_requested(object: String)
 
 
+## A line of the menu "Add object".
+class Choice:
+	extends RefCounted
+	var title: String
+	## Without it, the line is the title of a group.
+	var run: Callable
+	## Of the new object; empty for a command.
+	var type: String
+	var file: String  # as in the project
+
+	func _init(new_title: String, new_run := Callable(), new_type := "", new_file := "") -> void:
+		title = new_title
+		run = new_run
+		type = new_type
+		file = new_file
+
+
 class ObjectTree:
 	extends Tree
 	## Reparents objects with the mouse.
@@ -321,47 +338,51 @@ func _on_button(item: TreeItem, _column: int, button: int, _mouse: int) -> void:
 	).call_deferred()
 
 
-## The files of the project are read from the disk every time.
 func _fill_menu() -> void:
 	var menu := add_button.get_popup()
-	var files := _edit.model.files
 	menu.clear()
 	_actions.clear()
 	_menu_files.clear()
-	_add_title(ParamControl.PROJECT)
+	for choice in add_choices():
+		if not choice.run.is_valid():
+			menu.add_separator(choice.title)
+			_actions.append(Callable())
+		elif choice.type == "":
+			menu.add_item(choice.title)
+			_actions.append(choice.run)
+		else:
+			_add_to_menu(choice.title, choice.type, choice.run, choice.file)
+
+
+## What the menu "Add object" has. The files of the project are read from the disk every time.
+func add_choices() -> Array[Choice]:
+	var result: Array[Choice] = []
+	var files := _edit.model.files
+	result.append(Choice.new(ParamControl.PROJECT))
 	var own := files.list(Assets.MODEL_EXTENSIONS + Assets.AVATAR_EXTENSIONS + Assets.IMAGE_EXTENSIONS
 		+ Assets.SOUND_EXTENSIONS)
 	var titles := ModelLibrary.titles(own)
 	for i in own.size():
 		var path := own[i]
-		_add_to_menu(titles[i], Assets.kind_of(path), func() -> void: _edit.add_file(path), path)
-	_add_command(
+		result.append(Choice.new(titles[i], _edit.add_file.bind(path), Assets.kind_of(path), path))
+	result.append(Choice.new(
 		ParamControl.IMPORT_FILE,
 		func() -> void: Dialogs.choose_file(self, "", func(file: String) -> void: _edit.add_file(file))
-	)
-	_add_command(ParamControl.SHOW_IN_FOLDER, files.show_folder)
-	_add_title(ParamControl.BUILT_IN)
+	))
+	result.append(Choice.new(ParamControl.SHOW_IN_FOLDER, files.show_folder))
+	result.append(Choice.new(ParamControl.BUILT_IN))
 	for path in ModelLibrary.built_in():
-		_add_to_menu(ModelLibrary.title(path), "model", func() -> void: _edit.add("model", path), path)
+		result.append(Choice.new(ModelLibrary.title(path), _edit.add.bind("model", path), "model", path))
 	for path in ModelLibrary.built_in_avatars():
-		_add_to_menu(ModelLibrary.title(path), "avatar", func() -> void: _edit.add("avatar", path), path)
-	_add_title("Scene")
+		result.append(Choice.new(ModelLibrary.title(path), _edit.add.bind("avatar", path), "avatar", path))
+	result.append(Choice.new("Scene"))
 	for type: String in ["light", "camera", "webcam", "head", "hand", "particles", "sound"]:
-		_add_to_menu(SceneRegistry.title(type), type, func() -> void: _edit.add(type))
-	_add_title("Over the frame")
-	_add_to_menu("Text", "text", func() -> void: _edit.add("text"))
-	_add_title("For scripts")
-	_add_to_menu("Timer", "timer", func() -> void: _edit.add("timer"))
-
-
-func _add_title(text: String) -> void:
-	add_button.get_popup().add_separator(text)
-	_actions.append(Callable())
-
-
-func _add_command(text: String, action: Callable) -> void:
-	add_button.get_popup().add_item(text)
-	_actions.append(action)
+		result.append(Choice.new(SceneRegistry.title(type), _edit.add.bind(type), type))
+	result.append(Choice.new("Over the frame"))
+	result.append(Choice.new("Text", _edit.add.bind("text"), "text"))
+	result.append(Choice.new("For scripts"))
+	result.append(Choice.new("Timer", _edit.add.bind("timer"), "timer"))
+	return result
 
 
 ## `file` is as in the project, for an item with a picture.

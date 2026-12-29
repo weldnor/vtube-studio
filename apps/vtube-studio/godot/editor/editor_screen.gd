@@ -41,6 +41,8 @@ var cleaned := AppTheme.label("", 13, 400, AppTheme.LIVE_TEXT)
 ## Why the picture is not up to date.
 var notice := NoticeCard.new()
 var eyedropper := Eyedropper.new()
+var actions: EditorActions
+var palette: CommandPalette
 var import_card := ImportCard.new()
 ## The buttons of the sound nodes.
 var sounds := SoundNodes.new(graph, model)
@@ -80,6 +82,9 @@ func _init(session: Session) -> void:
 	scene = SceneEditor.new(model, live_show.scripts, live_show.tracking)
 	events = EventsEditor.new(model, live_show.events)
 	events_side = EventsSide.new(model, live_show)
+	actions = EditorActions.new(self, session)
+	palette = CommandPalette.new(actions.places, actions.commands)
+	add_child(palette)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_theme_constant_override("separation", 0)
 	add_child(model)
@@ -442,13 +447,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key.pressed or key.echo or not is_visible_in_tree():
 		return
-	if key.keycode == KEY_F3:
-		_overlay.visible = not _overlay.visible
-	elif key.keycode == KEY_S and key.is_command_or_control_pressed():
-		save()
-	else:
-		return
-	get_viewport().set_input_as_handled()
+	var action := actions.for_key(key)
+	if action != null:
+		action.run.call()
+		get_viewport().set_input_as_handled()
+
+
+func toggle_performance() -> void:
+	_overlay.visible = not _overlay.visible
+
+
+## Finds places of the project, or commands.
+func open_palette(with_commands: bool) -> void:
+	if not Input.get_mouse_button_mask():  # not in the middle of a drag
+		palette.open(self, with_commands)
 
 
 static func _log_stats(stats: Dictionary) -> void:
@@ -655,7 +667,7 @@ func _create_header() -> Control:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", HEADER_GAP)
 	header.add_child(bar)
-	var home := _add_button(bar, "vtube-studio", "Back to the start screen", start_screen_requested.emit)
+	var home := _add_button(bar, "vtube-studio", actions.start_screen.title, actions.start_screen.run)
 	home.theme_type_variation = "TextButton"
 	bar.add_child(AppTheme.label("/", 14, 400, AppTheme.TEXT_DIM))
 	_setup_project_menu()
@@ -675,16 +687,16 @@ func _create_header() -> Control:
 		tab.toggle_mode = true
 		tab.theme_type_variation = "ModeButton"
 	bar.add_child(VSeparator.new())
-	_undo = _add_button(bar, "Undo", "Ctrl+Z", model.undo)
-	_redo = _add_button(bar, "Redo", "Ctrl+Shift+Z", model.redo)
+	_undo = _add_button(bar, "Undo", actions.undo.keys, actions.undo.run)
+	_redo = _add_button(bar, "Redo", actions.redo.keys, actions.redo.run)
 	var add_node := _add_button(
-		bar, "Add node", "Shift+A", func() -> void: graph.open_menu(graph.size / 4.0), "Shift+A"
+		bar, "Add node", actions.add_node.keys, actions.add_node.run, actions.add_node.keys
 	)
 	mute_button = _add_button(
-		bar, "Unmute", "Video or a mask goes through a muted node unchanged, M", graph.toggle_mute
+		bar, "Unmute", "Video or a mask goes through a muted node unchanged, M", actions.mute.run
 	)
 	frame_button = _add_button(
-		bar, "Frame", "Put a frame around the selected nodes, Ctrl+J", graph.frame_selected
+		bar, "Frame", "Put a frame around the selected nodes, Ctrl+J", actions.frame.run
 	)
 	frame_button.disabled = true
 	_graph_buttons = [add_node, mute_button, frame_button]
@@ -696,11 +708,11 @@ func _create_header() -> Control:
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.size_flags_stretch_ratio = 4.0
 	bar.add_child(_status)
-	_add_button(bar, "Open...", "Open another project", open_requested.emit)
-	_add_button(bar, "Save", "Ctrl+S", save)
+	_add_button(bar, "Open...", "Open another project", actions.open.run)
+	_add_button(bar, "Save", actions.save.keys, actions.save.run)
 	# Only an icon: the header is full at the smallest window.
 	settings_button = _add_button(
-		bar, "", "Settings of the application, Ctrl+,", settings_requested.emit
+		bar, "", "Settings of the application, Ctrl+,", actions.settings.run
 	)
 	settings_button.icon = AppTheme.gear_icon()
 	start_button = _add_button(bar, "Start all", "Turn all outputs on or off", toggle_all_outputs)
@@ -725,12 +737,19 @@ func _setup_project_menu() -> void:
 	var popup := project_menu.get_popup()
 	popup.add_item(EXPORT_PROJECT)
 	popup.add_item(ParamControl.SHOW_IN_FOLDER)
+	for action: EditorAction in [actions.go_to, actions.show_commands]:
+		popup.add_item("%s  %s" % [action.title, EditorAction.keys_text(action.keys)])
 	popup.index_pressed.connect(
 		func(index: int) -> void:
-			if index == 0:
-				export_project()
-			else:
-				model.files.show_file(model.path)
+			match index:
+				0:
+					export_project()
+				1:
+					model.files.show_file(model.path)
+				2:
+					actions.go_to.run.call_deferred()  # after the menu has closed
+				3:
+					actions.show_commands.run.call_deferred()
 	)
 
 
