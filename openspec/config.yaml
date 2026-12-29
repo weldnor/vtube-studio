@@ -1,0 +1,20 @@
+# OpenSpec configuration. Only the add-virtual-microphone change lives here; the rest of the
+# project is planned in .backlog/.
+schema: spec-driven
+
+context: |
+  vtube-studio: a cross-platform application for streaming from a webcam.
+  Python (uv) captures the camera and runs MediaPipe, Godot 4 builds the frame from nodes,
+  Python vtube-output sends it to a virtual camera. See README.md and AGENTS.md.
+  Documents are in English.
+
+rules:
+  proposal:
+    - Name the systems the change is checked on (Windows, macOS, Linux)
+    - Name the effect on latency and FPS
+  specs:
+    - Every requirement has SHALL or MUST, at least one scenario with WHEN/THEN, and stays under 500 characters
+  design:
+    - Every decision names the alternatives that were rejected
+  tasks:
+    - Every task says how it is checked
