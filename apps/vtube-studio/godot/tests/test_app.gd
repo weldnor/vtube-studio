@@ -167,7 +167,7 @@ func test_tabs_do_not_touch_the_air() -> void:
 		check(editor.scene.visible and not editor.graph.visible, "the scene editor")
 		check(editor.scene.inspector.is_visible_in_tree(), "the inspector")
 		check(not editor.outputs.is_visible_in_tree(), "instead of the outputs")
-		check(not editor.mute_button.visible, "no buttons of the graph")
+		check(not editor.mute_button.is_visible_in_tree(), "no buttons of the graph")
 		check(editor.preview.is_visible_in_tree() and editor.preview.texture != null, "the preview")
 		editor.pipeline_tab.pressed.emit()
 		await frames(5)
@@ -265,6 +265,64 @@ func test_recent_projects() -> void:
 	check(app.start.visible and path in dialog().dialog_text, "the missing file is named")
 	await answer("Remove")
 	check(ProjectLibrary.recent(app.data_dir.path_join("recent.json")).is_empty(), "removed")
+	stop()
+
+
+## Every button of the header is inside of the smallest window, also during a call.
+func test_the_editor_fits_into_the_window() -> void:
+	await start()
+	await create("A project with a name of 32 lett", "new-year")
+	var editor := app.editor
+	editor.model.set_param("camera", "fov", 80)
+	editor.start_button.pressed.emit()
+	editor.record_button.pressed.emit()
+	await opened()
+	editor.scene.edit.select("tree")
+	check(editor.unsaved.visible, "the dot of unsaved changes")
+	check("Live: Virtual camera" in editor._status.text, "what is on the air: " + editor._status.text)
+	for tab: EditorScreen.Tab in EditorScreen.Tab.values():
+		editor.show_tab(tab)
+		await frames(3)
+		var width := editor.get_combined_minimum_size().x
+		check(width <= 1280.0, "tab %d is %d wide" % [tab, width])
+	editor.show_tab(EditorScreen.Tab.SCENE)
+	editor.scene.show_live(false)
+	editor.scene.bottom.open("Assets")
+	await frames(3)
+	for is_script: bool in [false, true]:
+		if is_script:
+			editor.scene.show_script()
+		await frames(3)
+		check(editor.get_combined_minimum_size().x <= 1280.0, "with the assets: %d" % editor.get_combined_minimum_size().x)
+	editor.record_button.pressed.emit()
+	check_eq(editor.record_button.text, "Record", "the header stops the recording")
+	stop()
+
+
+func test_short_errors() -> void:
+	await start()
+	await create("Call", "new-year")
+	var editor := app.editor
+	var camera := "Camera 0 was not found. Available cameras: none."
+	tracker.send({"type": "error", "code": "camera_unavailable", "message": camera})
+	tracker.send(
+		{"type": "error", "code": "analysis_failed", "analysis": "mask", "message": "Cannot start: no library"}
+	)
+	check(await until(func() -> bool: return app.session.analysis_errors.has("mask")), "two errors")
+	var card := editor.notice
+	check_eq(card.text.text, "Camera 0 was not found.\nAnd 1 more.", "short")
+	card.details_button.pressed.emit()
+	check(camera in card.text.text and "The person mask doesn't work. Cannot start" in card.text.text, card.text.text)
+	card.details_button.pressed.emit()
+	check(not "library" in card.text.text, "short again")
+	var node: NodeView = editor.graph.views["camera"]
+	check_eq(node.get("_error").text, "Camera 0 was not found. …", "on the node")
+	check("no library" in node.get("_error_box").tooltip_text, "all of it in the tooltip")
+	editor.show_tab(EditorScreen.Tab.SCENE)
+	check_eq(card.button.text, "Choose a camera", "what to do")
+	card.button.pressed.emit()
+	check(editor.graph.visible, "the graph is open")
+	check_eq(editor.graph.selected_ids(), PackedStringArray(["camera"]), "the camera is chosen")
 	stop()
 
 
@@ -847,7 +905,7 @@ func test_photo_and_video() -> void:
 	check(await until(func() -> bool: return panel.status.text == "Call.mp4"), "the file is shown")
 	app.session.output(Session.RECORDING).started_ms -= 3_725_000
 	await frames(2)
-	check_eq(editor._status.text, "REC 1:02:05", "the time is in the header")
+	check_eq(editor.record_button.text, "REC 1:02:05", "the time is in the header")
 
 	# A crash of the window: the file goes on.
 	app.write_recovery()

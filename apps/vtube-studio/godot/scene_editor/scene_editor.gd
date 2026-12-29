@@ -395,6 +395,7 @@ func _show_state() -> void:
 		_state.text = "No picture from the camera yet"
 	else:
 		_state.text = "This view is not on air" if still.is_live else "Still frame, not on air"
+	_state.tooltip_text = _state.text
 
 
 func _show_message() -> void:
@@ -441,7 +442,7 @@ func _create_center() -> Control:
 	var bar := PanelContainer.new()
 	bar.add_theme_stylebox_override("panel", AppTheme.box(AppTheme.PANEL, 0, 10, 6))
 	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 6)
+	line.add_theme_constant_override("separation", 4)
 	bar.add_child(line)
 	for is_flat: bool in [false, true]:
 		var tooltip := "Images and texts over the frame" if is_flat else "Models, lights and cameras"
@@ -451,7 +452,7 @@ func _create_center() -> Control:
 	script_button = _add_mode(line, "Script", "The code of the selected object or scene", show_script)
 	line.add_child(VSeparator.new())
 	line.add_child(code.bar)
-	_tools.add_theme_constant_override("separation", 6)
+	_tools.add_theme_constant_override("separation", 4)
 	line.add_child(_tools)
 	for item: Array in [
 		[Gizmo.Tool.MOVE, "Move", "W"], [Gizmo.Tool.ROTATE, "Rotate", "E"],
@@ -459,12 +460,14 @@ func _create_center() -> Control:
 	]:
 		var tool: Gizmo.Tool = item[0]
 		tool_buttons[tool] = _add_mode(
-			_tools, "%s  %s" % [item[1], item[2]], "Key %s" % item[2],
+			_tools, item[1], "Key %s" % item[2],
 			func() -> void: show_tool(tool)
 		)
 	_state.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_state.clip_text = true
+	_state.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_state.mouse_filter = Control.MOUSE_FILTER_PASS  # for the tooltip
 	line.add_child(_state)
 	play_button.text = "Play"
 	play_button.tooltip_text = "Try the animations here, not on air"
@@ -478,7 +481,7 @@ func _create_center() -> Control:
 	live_button.theme_type_variation = "ModeButton"
 	live_button.toggled.connect(show_live)
 	line.add_child(live_button)
-	refresh_button.text = "Refresh frame"
+	refresh_button.icon = AppTheme.refresh_icon()
 	refresh_button.tooltip_text = "Take a new frame from the camera to work on"
 	refresh_button.pressed.connect(
 		func() -> void:

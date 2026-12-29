@@ -88,7 +88,7 @@ func places() -> Array[EditorAction]:
 	for id in _model.node_ids():
 		var type := _model.node_type(id)
 		var is_known := NodeRegistry.TYPES.has(type)
-		var action := EditorAction.new(NodeRegistry.title(type) if is_known else type, _show_node.bind(id))
+		var action := EditorAction.new(NodeRegistry.title(type) if is_known else type, _screen.show_node.bind(id))
 		action.described(
 			"Node %s" % id, AppTheme.swatch(NodeRegistry.TYPES[type]["category"]) if is_known else null
 		)
@@ -349,11 +349,6 @@ func _show_assets() -> void:
 func _show_object(scene: String, id: String) -> void:
 	_screen.open_scene(scene)
 	_scene.edit.select(id)
-
-
-func _show_node(id: String) -> void:
-	_screen.show_tab(EditorScreen.Tab.PIPELINE)
-	_graph.show_node(id)
 
 
 func _show_event(id: String) -> void:

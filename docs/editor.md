@@ -84,7 +84,7 @@ If outputs are on, it asks first: the virtual camera is reopened, and the call m
 
 The "Photo and video" section under the "Outputs" list saves the same picture that the virtual camera gets. The outputs do not have to be on.
 
-- **"Record"** writes an MP4 with the size and FPS of the project, until you press "Stop". The recording time is shown on the button and in the header.
+- **"Record"** (also in the header, on every tab) writes an MP4 with the size and FPS of the project, until you press "Stop". The recording time is shown on both buttons.
   "Start all" and "Stop all" do not affect the recording.
 - **"Record the sound"** adds the sound of the "Voice output" node to the video, also your voice. It is off by default and is chosen before the recording, see [Voice](voice.md).
 - **"Take photo"** saves a PNG. Transparent places are black in photos and videos.

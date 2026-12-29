@@ -190,6 +190,25 @@ static func gear_icon() -> Texture2D:
 	))
 
 
+## An arrow in a circle.
+static func refresh_icon() -> Texture2D:
+	return icon(18, 18, (
+		'<g fill="none" stroke="#ececec" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+		+ '<path d="M15 9a6 6 0 1 1-1.8-4.3L15 6.5"/><path d="M15 2.8v3.7h-3.7"/></g>'
+	))
+
+
+## An arrow back, or forward for "Redo".
+static func undo_icon(is_redo: bool) -> Texture2D:
+	return icon(18, 18, (
+		'<g transform="%s" fill="none" stroke="#ececec" stroke-width="1.6" ' % (
+			"translate(18 0) scale(-1 1)" if is_redo else ""
+		)
+		+ 'stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5L3 7l3.5 3.5"/>'
+		+ '<path d="M3 7h7.5a4 4 0 0 1 0 8H7"/></g>'
+	))
+
+
 ## A page with lines of code.
 ## Two links of a chain.
 static func link_icon(color: Color) -> Texture2D:

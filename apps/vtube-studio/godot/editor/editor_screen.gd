@@ -11,10 +11,16 @@ signal settings_requested
 enum Tab { PIPELINE, SCENE, EVENTS }
 
 const SIDE_WIDTH := 400
+const MIN_SIDE_WIDTH := 340  # in a small window
 const MAX_TITLE := 32  # letters
 ## The header is full at the smallest window: a wider gap would push the last buttons out.
 const HEADER_GAP := 7
 const EXPORT_PROJECT := "Export project..."
+## What stops working without the result of an analysis.
+const ANALYSES: Dictionary = {
+	"mask": "The person mask", "pose": "Face tracking", "expression": "Expression tracking",
+	"hands": "Hand tracking",
+}
 const MAX_NAMES := 3  # of files in a message
 
 var model := ProjectModel.new()
@@ -39,7 +45,7 @@ var events_tab: Button
 ## What went out of the events together with a deleted object.
 var cleaned := AppTheme.label("", 13, 400, AppTheme.LIVE_TEXT)
 ## Why the picture is not up to date.
-var notice := NoticeCard.new()
+var notice := NoticeCard.new("", "Show")
 var eyedropper := Eyedropper.new()
 var actions: EditorActions
 var palette: CommandPalette
@@ -53,9 +59,11 @@ var pointer: Callable = graph.get_local_mouse_position
 var _session: Session
 ## The name of the project, with a menu.
 var project_menu := MenuButton.new()
-var _unsaved := AppTheme.label("Unsaved changes", 13, 400, AppTheme.TEXT_DIM)
+## A dot after the name of the project.
+var unsaved := AppTheme.label("●", 13, 400, AppTheme.METER_LOUD)
+var record_button: Button
+var _show_problem := Callable()  # opens the place of what `notice` tells about
 var _status := AppTheme.label("", 14, 400, AppTheme.TEXT_DIM)
-var _graph_buttons: Array[Button] = []  # only for the Pipeline tab
 var _pipeline := VBoxContainer.new()  # panels of the Pipeline tab
 var _undo: Button
 var _redo: Button
@@ -103,6 +111,7 @@ func _init(session: Session) -> void:
 	tabs.add_child(import_card)
 	split.add_child(tabs)
 	split.add_child(_create_side())
+	split.split_offset = MIN_SIDE_WIDTH - SIDE_WIDTH  # as much wider, if there is room
 	show_tab(Tab.PIPELINE)
 	show_stats({"fps": 0.0, "total": {}, "stages": {}})
 
@@ -145,6 +154,7 @@ func _ready() -> void:
 	# After the graph has made its nodes: the running passes may already have pictures for them.
 	model.graph_changed.connect(_show_picture)
 	graph.scene_requested.connect(open_scene)
+	notice.button.pressed.connect(func() -> void: _show_problem.call())
 	graph.pick_requested.connect(_start_pick)
 	graph.selection_changed.connect(_show_mute)
 	graph.selection_changed.connect(_show_frame)
@@ -206,8 +216,6 @@ func show_tab(tab: Tab) -> void:
 	pipeline_tab.set_pressed_no_signal(tab == Tab.PIPELINE)
 	scene_tab.set_pressed_no_signal(tab == Tab.SCENE)
 	events_tab.set_pressed_no_signal(tab == Tab.EVENTS)
-	for button in _graph_buttons:
-		button.visible = tab == Tab.PIPELINE
 
 
 func open_scene(id: String) -> void:
@@ -511,7 +519,8 @@ func _show_state() -> void:
 	var title := model.path.get_file().get_basename()
 	project_menu.text = title if title.length() <= MAX_TITLE else title.left(MAX_TITLE - 1) + "…"
 	project_menu.tooltip_text = model.path
-	_unsaved.visible = not unsaved_files().is_empty()
+	unsaved.visible = not unsaved_files().is_empty()
+	unsaved.tooltip_text = "Unsaved changes: %s" % ", ".join(unsaved_files())
 	_undo.disabled = not model.can_undo()
 	_redo.disabled = not model.can_redo()
 	_show_mute()
@@ -530,24 +539,39 @@ func _show_state() -> void:
 	_show_note()
 
 
-## The recording on its panel and in the header, which is visible on every tab.
+## The recording on its panel and in the header, and what the viewers get. The header is on every tab.
 func _show_recording() -> void:
 	var recording := _session.output(Session.RECORDING)
 	captures.show_recording(recording)
 	var is_recording := _session.is_recording()
-	var text := "" if not _session.enabled_outputs().is_empty() else "Outputs are off"
+	record_button.text = "REC " + CapturesPanel.time_text(recording) if is_recording else "Record"
+	record_button.tooltip_text = "Stop the recording" if is_recording else "Record a video"
+	record_button.theme_type_variation = "StopButton" if is_recording else ""
+	record_button.disabled = captures.record_button.disabled and not is_recording
+	var live: PackedStringArray = []
+	var starting: PackedStringArray = []
+	var failed: PackedStringArray = []
+	for id: String in Session.OUTPUTS:
+		match _session.output(id).state:
+			Session.OutputState.ON:
+				live.append(Session.OUTPUTS[id])
+			Session.OutputState.STARTING:
+				starting.append(Session.OUTPUTS[id])
+			Session.OutputState.FAILED:
+				failed.append(Session.OUTPUTS[id])
+	var parts: PackedStringArray = []
 	if recording.state == Session.OutputState.FAILED:
-		text = "The video is not recorded"
-	elif is_recording:
-		text = "REC " + CapturesPanel.time_text(recording)
-	for id: String in outputs.rows:
-		if _session.output(id).state == Session.OutputState.FAILED:
-			text = "%s doesn't work" % Session.OUTPUTS[id]
-			if is_recording:
-				text += ", REC " + CapturesPanel.time_text(recording)
-	_status.text = text
+		parts.append("The video is not recorded")
+	for title in failed:
+		parts.append("%s doesn't work" % title)
+	if not live.is_empty():
+		parts.append("Live: %s" % ", ".join(live))
+	elif not starting.is_empty():
+		parts.append("Starting...")
+	_status.text = ". ".join(parts) if not parts.is_empty() else "Outputs are off"
+	_status.tooltip_text = _status.text
 	_status.add_theme_color_override(
-		"font_color", AppTheme.LIVE_TEXT if is_recording else AppTheme.TEXT_DIM
+		"font_color", AppTheme.TEXT_DIM if parts.is_empty() else AppTheme.LIVE_TEXT
 	)
 
 
@@ -583,26 +607,70 @@ func _show_note() -> void:
 	_hint.visible = not is_broken and model.working.find_type("Output") == null
 	var has_bad_events := not model.event_problems.is_empty()
 	notice.visible = is_broken or _session.tracker_error != "" or has_bad_events
+	if not notice.visible:
+		return
+	if is_broken:
+		_show_broken()
+	elif _session.tracker_error != "":
+		_show_tracker_problem()
+	else:
+		var problems := model.event_problems
+		var lines := PackedStringArray(problems.map(func(problem: Variant) -> String: return str(problem)))
+		notice.show_notice("Some events don't work", "\n".join(lines), _short(lines))
+		notice.show_action("Show the event")
+		var event: String = problems[0].event
+		_show_problem = func() -> void:
+			show_tab(Tab.EVENTS)
+			events.select(event)
+
+
+func _show_broken() -> void:
 	var lines: PackedStringArray = []
-	if is_broken:
-		lines.append("This is the last working picture. Fix what is marked in red.")
-		for error in model.errors:
-			# The rest is shown on the nodes.
-			if not error.begins_with("node ") and not error.begins_with("link "):
-				lines.append(error)
-	if _session.tracker_error != "":
-		lines.append(_session.tracker_error)
-	elif has_bad_events and not is_broken:
-		for problem in model.event_problems:
-			lines.append(str(problem))
-	var title := "Some effects don't work"
-	if is_broken:
-		title = "The project has errors"
-	elif _session.camera_error != "":
-		title = "No picture from the camera"
-	elif _session.tracker_error == "":
-		title = "Some events don't work"
-	notice.show_notice(title, "\n".join(lines))
+	for error in model.errors:
+		# The rest is shown on the nodes.
+		if not error.begins_with("node ") and not error.begins_with("link "):
+			lines.append(error)
+	var intro := "This is the last working picture. Fix what is marked in red."
+	notice.show_notice(
+		"The project has errors", "\n".join(PackedStringArray([intro]) + lines),
+		intro if lines.is_empty() else intro + "\n" + _short(lines)
+	)
+	var nodes := model.node_errors.keys()
+	var id: String = _failed_node if _failed_node != "" else (nodes[0] if not nodes.is_empty() else "")
+	notice.show_action("Show the node" if id != "" else "")
+	_show_problem = show_node.bind(id)
+
+
+## The camera first: without it, the effects do not matter.
+func _show_tracker_problem() -> void:
+	var lines: PackedStringArray = []
+	if _session.camera_error != "":
+		lines.append(_session.camera_error)
+	for analysis: String in _session.analysis_errors:
+		lines.append("%s doesn't work. %s" % [
+			ANALYSES.get(analysis, analysis), _session.analysis_errors[analysis]
+		])
+	var has_camera := _session.camera_error == ""
+	notice.show_notice(
+		"Some effects don't work" if has_camera else "No picture from the camera",
+		"\n".join(lines), _short(lines)
+	)
+	notice.show_action("" if has_camera else "Choose a camera")
+	_show_problem = show_node.bind(_node_of("CameraSource"))
+
+
+## The first problem in one sentence, and how many there are besides it.
+static func _short(lines: PackedStringArray) -> String:
+	if lines.is_empty():
+		return ""
+	var result := NoticeCard.beginning(lines[0])
+	return result if lines.size() == 1 else "%s\nAnd %d more." % [result, lines.size() - 1]
+
+
+## Opens the graph with the node in the middle.
+func show_node(id: String) -> void:
+	show_tab(Tab.PIPELINE)
+	graph.show_node(id)
 
 
 func _on_output_changed(_id: String) -> void:
@@ -672,7 +740,8 @@ func _create_header() -> Control:
 	bar.add_child(AppTheme.label("/", 14, 400, AppTheme.TEXT_DIM))
 	_setup_project_menu()
 	bar.add_child(project_menu)
-	bar.add_child(_unsaved)
+	unsaved.mouse_filter = Control.MOUSE_FILTER_STOP  # for the tooltip
+	bar.add_child(unsaved)
 	bar.add_child(VSeparator.new())
 	pipeline_tab = _add_button(
 		bar, "Pipeline", "How the video is processed", show_tab.bind(Tab.PIPELINE)
@@ -687,9 +756,37 @@ func _create_header() -> Control:
 		tab.toggle_mode = true
 		tab.theme_type_variation = "ModeButton"
 	bar.add_child(VSeparator.new())
-	_undo = _add_button(bar, "Undo", actions.undo.keys, actions.undo.run)
-	_redo = _add_button(bar, "Redo", actions.redo.keys, actions.redo.run)
-	var add_node := _add_button(
+	# Only icons: the header must fit into the smallest window.
+	_undo = _add_button(bar, "", "Undo, %s" % actions.undo.keys, actions.undo.run)
+	_undo.icon = AppTheme.undo_icon(false)
+	_redo = _add_button(bar, "", "Redo, %s" % actions.redo.keys, actions.redo.run)
+	_redo.icon = AppTheme.undo_icon(true)
+	_add_graph_buttons()
+	var space := Control.new()
+	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(space)
+	_status.clip_text = true
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status.size_flags_stretch_ratio = 4.0
+	bar.add_child(_status)
+	record_button = _add_button(
+		bar, "Record", "", func() -> void: toggle_recording(not _session.is_recording())
+	)
+	_add_button(bar, "Save", actions.save.keys, actions.save.run)
+	settings_button = _add_button(
+		bar, "", "Settings of the application, Ctrl+,", actions.settings.run
+	)
+	settings_button.icon = AppTheme.gear_icon()
+	start_button = _add_button(bar, "Start all", "Turn all outputs on or off", toggle_all_outputs)
+	start_button.custom_minimum_size.x = 110
+	return header
+
+
+## Next to the zoom, above the nodes that they change.
+func _add_graph_buttons() -> void:
+	var bar := graph.get_menu_hbox()
+	var add := _add_button(
 		bar, "Add node", actions.add_node.keys, actions.add_node.run, actions.add_node.keys
 	)
 	mute_button = _add_button(
@@ -699,25 +796,13 @@ func _create_header() -> Control:
 		bar, "Frame", "Put a frame around the selected nodes, Ctrl+J", actions.frame.run
 	)
 	frame_button.disabled = true
-	_graph_buttons = [add_node, mute_button, frame_button]
-	var space := Control.new()
-	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(space)
-	_status.clip_text = true
-	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_status.size_flags_stretch_ratio = 4.0
-	bar.add_child(_status)
-	_add_button(bar, "Open...", "Open another project", actions.open.run)
-	_add_button(bar, "Save", actions.save.keys, actions.save.run)
-	# Only an icon: the header is full at the smallest window.
-	settings_button = _add_button(
-		bar, "", "Settings of the application, Ctrl+,", actions.settings.run
-	)
-	settings_button.icon = AppTheme.gear_icon()
-	start_button = _add_button(bar, "Start all", "Turn all outputs on or off", toggle_all_outputs)
-	start_button.custom_minimum_size.x = 110
-	return header
+	var line := VSeparator.new()
+	bar.add_child(line)
+	var place := 0
+	for control: Control in [add, mute_button, frame_button, line]:
+		control.custom_minimum_size.y = 0
+		bar.move_child(control, place)
+		place += 1
 
 
 ## Takes as much place as a text with an arrow: the hovered background goes over the gaps.
@@ -739,6 +824,7 @@ func _setup_project_menu() -> void:
 	popup.add_item(ParamControl.SHOW_IN_FOLDER)
 	for action: EditorAction in [actions.go_to, actions.show_commands]:
 		popup.add_item("%s  %s" % [action.title, EditorAction.keys_text(action.keys)])
+	popup.add_item(actions.open.title)
 	popup.index_pressed.connect(
 		func(index: int) -> void:
 			match index:
@@ -750,6 +836,8 @@ func _setup_project_menu() -> void:
 					actions.go_to.run.call_deferred()  # after the menu has closed
 				3:
 					actions.show_commands.run.call_deferred()
+				4:
+					actions.open.run.call()
 	)
 
 
@@ -781,7 +869,7 @@ func show_owner(usage: AssetUsage) -> void:
 
 func _create_side() -> Control:
 	var side := PanelContainer.new()
-	side.custom_minimum_size.x = SIDE_WIDTH
+	side.custom_minimum_size.x = MIN_SIDE_WIDTH
 	side.add_theme_stylebox_override("panel", AppTheme.box(AppTheme.PANEL, 0, 0, 0))
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
