@@ -8,11 +8,16 @@ on it and it needs its own decisions about the runtime and the downloads.
 
 ## What changes
 
-- A "Voice changer" node that sends the dry voice to a local process and returns the converted voice.
-- An optional package `vtube-voice` that runs a voice conversion model (RVC-like) on the GPU. It is downloaded only
-  when the node is used for the first time, after the user agrees.
-- The latency of the conversion on the node, and advice about the delay of the virtual camera when the voice is later
-  than the picture.
+- A "Voice changer" node that sends the dry voice to a local process and returns it in another voice.
+- The voice is chosen from a list of ready ones, or taken from a short recording of the user (MP3, WAV or OGG). Nothing
+  is trained.
+- Two models: OpenVoice V2 on a GPU and MeanVC2 on a processor. The application suggests one for the computer, the user
+  may take the other.
+- The application downloads the model and the runtime itself, after the user agrees and sees the size.
+- "Try it": the user says a phrase and hears it in the new voice before a call.
+- The latency of the conversion on the node, and a button that sets the delay of the virtual camera when the voice is
+  later than the picture.
+- A "Video delay" of the virtual camera, 0 by default.
 
 Depends on `add-virtual-microphone`: the audio graph, the virtual microphone and its "Audio delay".
 
@@ -24,9 +29,11 @@ Depends on `add-virtual-microphone`: the audio graph, the virtual microphone and
 
 ## Impact
 
-- Code: a new optional package `vtube-voice`, a node in `godot/graph/node_registry.gd`, `godot/audio/`,
-  `vtube-launcher` (starts the process), `docs/voice.md`.
-- Dependencies: a neural runtime, only inside the optional package.
-- Systems: Windows, Linux and macOS. Which of them get a GPU runtime is an open question of design.md.
-- Latency and FPS: the voice gets 100–300 ms later. The model and the renderer share the GPU, so the FPS with the
-  model running must be measured. Without the node nothing changes.
+- Code: a new package `vtube-voice`, a node in `godot/graph/node_registry.gd`, `godot/audio/`, `vtube-launcher` (starts
+  the process), `docs/voice.md`.
+- Dependencies: ONNX Runtime and the chosen model (OpenVoice V2 or MeanVC2), downloaded only when the node is used.
+- Systems: Windows is measured, with a GPU and with a processor only. Linux and macOS are not; MeanVC2 needs no GPU
+  there.
+- Latency and FPS: the voice gets about 300-400 ms later. OpenVoice V2 shares the GPU with the renderer, MeanVC2 does
+  not use it. Without the node nothing
+  changes.
