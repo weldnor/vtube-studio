@@ -26,6 +26,9 @@ const TEMPORARY := ".tmp"
 const WARM_FRAMES := 30
 const WARM_REST := 3
 
+## For tests: a copy waits after its first part while it is set, as on a slow disk.
+static var is_held := false
+
 
 ## One file to import. The caller fills in the first two fields.
 class Item:
@@ -756,6 +759,8 @@ static func _copy_file(job: Job, from: String, to: String) -> String:
 			return error_string(target.get_error())
 		left -= block.size()
 		job.copied += block.size()
+		while is_held and not job.is_cancelled:
+			OS.delay_msec(1)
 	target.flush()
 	var error := target.get_error()
 	return error_string(error) if error != OK else ""
