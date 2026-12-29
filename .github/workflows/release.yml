@@ -1,12 +1,17 @@
 name: Release build
 
-# Single-file executables for Windows, macOS and Linux. Runs only on a version tag or by hand,
-# not on every pull request: three systems cost many Actions minutes. It uploads the builds as
-# workflow artifacts and does not publish a release.
+# Installers for Windows and Linux and a single-file executable for macOS. Runs only on a version tag
+# or by hand, not on every pull request: three systems cost many Actions minutes. It uploads the
+# builds as workflow artifacts and does not publish a release.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Build for macOS too (its machines may be long to wait for)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -22,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: ${{ fromJSON((github.event_name == 'push' || inputs.macos) && '["ubuntu-24.04", "windows-latest", "macos-latest"]' || '["ubuntu-24.04", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -88,20 +93,22 @@ jobs:
           unzip -q -j templates.zip -d "$templates" templates/version.txt templates/macos.zip \
             templates/linux_release.x86_64 templates/windows_release_x86_64.exe
       - run: echo "$HOME/godot-bin" >> "$GITHUB_PATH"
-      # Godot exports for all three systems from Linux.
+      # Godot exports for all the systems from Linux.
       - run: apps/vtube-studio/scripts/ci.sh export
+        env:
+          VTUBE_EXPORT_SYSTEMS: ${{ (github.event_name == 'push' || inputs.macos) && 'linux windows macos' || 'linux windows' }}
       - uses: actions/upload-artifact@v4
         with:
           name: godot-export
           path: apps/vtube-studio/godot/export/
           retention-days: 7
 
-  binary:
+  build:
     needs: export
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: ${{ fromJSON((github.event_name == 'push' || inputs.macos) && '["ubuntu-24.04", "windows-latest", "macos-latest"]' || '["ubuntu-24.04", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -116,8 +123,20 @@ jobs:
           path: apps/vtube-studio/godot/export/
       # PyInstaller builds only for the system it runs on.
       - run: apps/vtube-studio/scripts/build_binary.sh
+      - name: Install the libraries of the system
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libgles2 libportaudio2
+      - name: Install, update and remove the application
+        if: runner.os != 'macOS'
+        run: apps/vtube-studio/scripts/test_installer.sh
       - uses: actions/upload-artifact@v4
         with:
           name: vtube-studio-${{ runner.os }}
-          path: apps/vtube-studio/dist/vtube-studio-*
+          path: |
+            apps/vtube-studio/dist/vtube-studio-*-setup.exe
+            apps/vtube-studio/dist/vtube-studio-*.run
+            apps/vtube-studio/dist/vtube-studio-macos-*
+          if-no-files-found: error
           retention-days: 30

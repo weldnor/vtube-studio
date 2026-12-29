@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# Builds vtube-studio into one executable for the current system: the Godot export, the Python
-# part with its own interpreter and the MediaPipe models. PyInstaller cannot build for another
-# system, so run it on each of them (or use .github/workflows/release.yml).
+# Builds vtube-studio for users of the current system: the Godot export, the Python part with its
+# own interpreter and the MediaPipe models. On Windows and Linux the result is an installer, on macOS
+# one executable. PyInstaller cannot build for another system, so run it on each of them (or use
+# .github/workflows/release.yml).
 #
 # Needs uv and, unless godot/export/<system>/ already holds an export, Godot 4.7 with its export
 # templates in PATH (or $GODOT). With Rust it also builds the voice effects of native/.
+# On Windows it downloads Inno Setup into build/, unless $ISCC is its compiler.
 # Usage: apps/vtube-studio/scripts/build_binary.sh
-# Result: apps/vtube-studio/dist/vtube-studio-<system>-<arch>[.exe]
+# Result in apps/vtube-studio/dist/: vtube-studio-windows-x86_64-setup.exe,
+# vtube-studio-linux-x86_64.run or vtube-studio-macos-arm64
 set -euo pipefail
 cd "$(dirname "$0")/.."
 app="$PWD"
 
 PYINSTALLER_VERSION=6.22.3
+INNO_VERSION=6.4.3
+INNO_SHA256=f3c42116542c4cc57263c5ba6c4feabfc49fe771f2f98a79d2f7628b8762723b
 
 case "$(uname -s)" in
     Linux) system=linux; preset=Linux; export_file=vtube-studio.x86_64 ;;
@@ -21,8 +26,6 @@ case "$(uname -s)" in
 esac
 arch="$(uname -m)"
 [ "$arch" = aarch64 ] && arch=arm64
-exe_suffix=""
-[ "$system" = windows ] && exe_suffix=".exe"
 name="vtube-studio-$system-$arch"
 
 bundle="$app/build/bundle"
@@ -64,14 +67,46 @@ uv run --no-sync python -c "
 from vtube_launcher.version import app_version
 print(app_version())" > "$bundle/version.txt"
 
-# 4. One executable.
+# 4. The application: a folder, on macOS one executable.
 VTUBE_BUNDLE_DIR="$bundle" VTUBE_BINARY_NAME="$name" \
     uv run --no-sync --with "pyinstaller==$PYINSTALLER_VERSION" \
     pyinstaller --noconfirm --clean \
     --distpath "$app/dist" --workpath "$app/build/pyinstaller" \
     "$app/packaging/vtube-studio.spec"
 
-binary="$app/dist/$name$exe_suffix"
-test -s "$binary"
-version="$("$binary" --version | tr -d '\r')"
-echo "built $version: $binary ($(du -h "$binary" | cut -f1))"
+cd "$app"
+version="$(cat "$bundle/version.txt")"
+
+# 5. The installer.
+make_linux_installer() {
+    local folder="$app/dist/$name"
+    cp packaging/icon.svg packaging/linux/uninstall.sh "$folder/"
+    chmod 755 "$folder/uninstall.sh" "$folder/_internal/godot/$export_file"
+    sed "s/@VERSION@/$version/" packaging/linux/install.sh > "$result"
+    tar -C "$folder" --owner=0 --group=0 -cz . >> "$result"
+    chmod 755 "$result"
+}
+
+make_windows_installer() {
+    local iscc="${ISCC:-$app/build/inno-$INNO_VERSION/ISCC.exe}"
+    export MSYS_NO_PATHCONV=1  # Git Bash would turn /D and /O into paths
+    if [ ! -f "$iscc" ]; then
+        local setup="$app/build/innosetup.exe"
+        curl -fsSL --retry 3 -o "$setup" \
+            "https://github.com/jrsoftware/issrc/releases/download/is-${INNO_VERSION//./_}/innosetup-$INNO_VERSION.exe"
+        echo "$INNO_SHA256 *$setup" | sha256sum -c
+        "$setup" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /NOICONS \
+            "/DIR=$(cygpath -w "$(dirname "$iscc")")"
+    fi
+    "$iscc" /Qp "/DVersion=$version" "/DNumber=${version%%+*}" "/DSource=$(cygpath -w "$app/dist/$name")" \
+        "/DOutputName=$name-setup" "/O$(cygpath -w "$app/dist")" \
+        "$(cygpath -w "$app/packaging/windows/vtube-studio.iss")"
+}
+
+case "$system" in
+    linux) result="$app/dist/$name.run"; make_linux_installer ;;
+    windows) result="$app/dist/$name-setup.exe"; make_windows_installer ;;
+    macos) result="$app/dist/$name"; "$result" --version ;;
+esac
+test -s "$result"
+echo "built $version: $result ($(du -h "$result" | cut -f1))"

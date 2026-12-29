@@ -1,6 +1,6 @@
 ---
 id: whyyy
-title: The single-file build is not signed for macOS and Windows
+title: The Windows installer and the macOS build are not signed
 priority: low
 tags:
   - packaging

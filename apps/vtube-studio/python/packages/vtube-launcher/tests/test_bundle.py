@@ -12,7 +12,7 @@ def test_sources_run_modules_with_python() -> None:
     assert bundle.bundled_godot() is None
 
 
-def test_single_file_build_runs_modules_with_itself(
+def test_packaged_build_runs_modules_with_itself(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(sys, "frozen", True, raising=False)
@@ -62,3 +62,8 @@ def test_the_build_contains_every_module() -> None:
     for module in bundle.MODULES:
         assert f'"{module}.__main__"' in text, module
         assert f'"{module}"' in text, module
+
+
+def test_the_windows_installer_waits_for_the_mutex_of_the_application() -> None:
+    script = Path(__file__).resolve().parents[4] / "packaging" / "windows" / "vtube-studio.iss"
+    assert f"AppMutex={bundle.MUTEX}\n" in script.read_text(encoding="utf-8")

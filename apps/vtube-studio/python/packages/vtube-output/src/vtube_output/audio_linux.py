@@ -44,7 +44,7 @@ See {INSTALLATION}"""
 
 
 def environment() -> dict[str, str]:
-    """The single-file build puts its own libraries first, the programs of the system need theirs."""
+    """The packaged build puts its own libraries first, the programs of the system need theirs."""
     result = dict(os.environ)
     original = result.pop("LD_LIBRARY_PATH_ORIG", None)
     if original is not None:

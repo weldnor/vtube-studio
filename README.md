@@ -19,7 +19,9 @@ The webcam picture in the screenshots is drawn. The 3D character is Godette by S
 
 ## Quick start
 
-You need a webcam, a graphics card with Vulkan, Direct3D 12 or Metal, [Git](https://git-scm.com/), [uv](https://docs.astral.sh/uv/),
+On Windows and Linux, the [installer](docs/installation.md#install-with-the-installer) brings everything except the virtual camera.
+
+To run from the source code you need a webcam, a graphics card with Vulkan, Direct3D 12 or Metal, [Git](https://git-scm.com/), [uv](https://docs.astral.sh/uv/),
 [Godot 4.7](https://godotengine.org/download/archive/4.7.2-stable/) and a virtual camera: [OBS Studio](https://obsproject.com/) on Windows
 and macOS, `v4l2loopback` on Linux. [Installation](docs/installation.md) has the commands for each system, the setup of the virtual camera and troubleshooting.
 
@@ -54,7 +56,7 @@ On the start screen, choose a template and press "Create project", then "Start a
 | Developing | |
 |---|---|
 | [Development](docs/development.md) | tests, versions and releases |
-| [Single-file build](docs/building.md) | one executable file for each OS |
+| [Installers](docs/building.md) | how the installers for Windows and Linux and the file for macOS are built |
 
 ## How it works
 
