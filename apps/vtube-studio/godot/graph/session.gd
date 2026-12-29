@@ -55,6 +55,8 @@ signal packet_received(packet: Protocol.Packet)
 signal camera_opened(name: String)
 ## Error of the tracker, of the camera or of an analysis appeared or disappeared.
 signal tracker_error_changed
+## A helper process is gone, it will be connected again. `title` is for the user.
+signal process_lost(title: String)
 ## The delay of the virtual microphone, chosen or measured, is another one.
 signal audio_delay_changed
 
@@ -720,6 +722,7 @@ func _on_tracker_control(message: Dictionary) -> void:
 			_mask_frame_id = -1  # a new process counts from the beginning
 			_drawn_frame_id = -1
 			print("tracker disconnected, connecting again")
+			process_lost.emit("camera")
 
 
 func _on_output_control(message: Dictionary) -> void:
@@ -770,6 +773,7 @@ func _on_output_control(message: Dictionary) -> void:
 		"disconnected":
 			_output_ready = false
 			print("output disconnected, connecting again")
+			process_lost.emit("output")
 			for own: String in _outputs:
 				_outputs[own].state = OutputState.STARTING
 				output_changed.emit(own)

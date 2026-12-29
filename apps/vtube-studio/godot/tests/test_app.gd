@@ -1340,6 +1340,8 @@ func test_bottom_panel_is_remembered() -> void:
 	tracker.stream = null
 	output.stream = null
 	await launch()
+	check(not app.editor.bottom.is_open("Assets"), "not next to the graph")
+	app.editor.show_tab(EditorScreen.Tab.SCENE)
 	check(app.editor.scene.bottom.is_open("Assets"), "after a restart")
 	app.editor.scene.bottom.buttons["Assets"].pressed.emit()
 	check_eq(app.settings.get_value("bottom_panel")["is_open"], false, "closed again")

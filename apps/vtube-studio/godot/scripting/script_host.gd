@@ -6,6 +6,7 @@ extends RefCounted
 
 ## Something appeared in `entries`, or was taken out.
 signal log_changed
+signal entry_added(entry: Entry)
 ## A script stopped or works again, or the mistake of a file is another one.
 signal state_changed
 
@@ -365,8 +366,7 @@ func _report(runner: ScriptRunner, problem: ScriptRunner.Problem) -> void:
 
 
 func _fail(path: String, line: int, text: String, scene := "", object := "") -> void:
-	var entry := _add(path, line, text, scene, object)
-	entry.is_error = true
+	var entry := _add(path, line, text, scene, object, true)
 	_errors[path] = entry
 	printerr("scripts: %s: %s" % [entry.place(), text])
 
@@ -375,7 +375,9 @@ func _on_print(text: String, line: int, scene: String, object: String, path: Str
 	_add(path, line, text, scene, object)
 
 
-func _add(path: String, line: int, text: String, scene: String, object: String) -> Entry:
+func _add(
+	path: String, line: int, text: String, scene: String, object: String, is_error := false
+) -> Entry:
 	var entry := Entry.new()
 	entry.time = Time.get_time_string_from_system()
 	entry.path = path
@@ -383,8 +385,10 @@ func _add(path: String, line: int, text: String, scene: String, object: String) 
 	entry.text = text
 	entry.scene = scene
 	entry.object = object
+	entry.is_error = is_error
 	entries.append(entry)
 	if entries.size() > MAX_ENTRIES:
 		entries.pop_front()
 	log_changed.emit()
+	entry_added.emit(entry)
 	return entry

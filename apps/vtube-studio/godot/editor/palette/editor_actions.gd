@@ -94,7 +94,7 @@ func places() -> Array[EditorAction]:
 		)
 		result.append(action)
 	for id in _model.events.ids():
-		var action := EditorAction.new(_model.events.title(id), _show_event.bind(id))
+		var action := EditorAction.new(_model.events.title(id), _screen.show_event.bind(id))
 		result.append(action.described("Event, %s" % EventsEditor.cause(_model.events.trigger(id))))
 	for path: String in scripts:
 		var action := EditorAction.new(path.get_file(), _show_script.bind(path))
@@ -152,6 +152,7 @@ func _of_project() -> Array[EditorAction]:
 		EditorAction.new("Show the scene", _screen.show_tab.bind(tabs.SCENE)).found_by("tab objects"),
 		EditorAction.new("Show the events", _screen.show_tab.bind(tabs.EVENTS)).found_by("tab"),
 		EditorAction.new("Show the assets", _show_assets).found_by("files library tab"),
+		EditorAction.new("Show the log", _screen.show_log).found_by("errors messages problems"),
 		performance, open,
 		EditorAction.new(EditorScreen.EXPORT_PROJECT, _screen.export_project).found_by("zip archive"),
 		EditorAction.new(
@@ -349,11 +350,6 @@ func _show_assets() -> void:
 func _show_object(scene: String, id: String) -> void:
 	_screen.open_scene(scene)
 	_scene.edit.select(id)
-
-
-func _show_event(id: String) -> void:
-	_screen.show_tab(EditorScreen.Tab.EVENTS)
-	_screen.events.select(id)
 
 
 func _show_script(path: String) -> void:

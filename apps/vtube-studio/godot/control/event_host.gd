@@ -5,6 +5,8 @@ extends RefCounted
 
 ## An event appeared in `recent`, or was taken out.
 signal recent_changed
+## The same as in `recent`. `event` is empty for what is not an event.
+signal noted(event: String, title: String, text: String, is_error: bool)
 
 ## An expression must last this long above the level, and fall this much below it to end. A gesture
 ## has its own time in `hold`.
@@ -232,12 +234,12 @@ func start(state: State, depth := 0, is_test := false) -> void:
 		var error := _act(state, action, depth)
 		if error != "":
 			errors.append(error)
-	_remember(event, "Started" if errors.is_empty() else "\n".join(errors))
+	_remember(event, "Started" if errors.is_empty() else "\n".join(errors), not errors.is_empty())
 
 
-## Adds a line about something that is not an event.
+## Adds a line about a mistake of something that is not an event.
 func note(title: String, text: String) -> void:
-	_remember({"id": "", "name": title}, text)
+	_remember({"id": "", "name": title}, text, true)
 
 
 func _act(state: State, action: Dictionary, depth: int) -> String:
@@ -303,7 +305,7 @@ func _is_too_often(state: State, depth: int) -> bool:
 		else "Turned off: it started more than %d times in a second" % MAX_FIRES_PER_S
 	)
 	_end(state)
-	_remember(state.event, state.stopped)
+	_remember(state.event, state.stopped, true)
 	return true
 
 
@@ -367,7 +369,7 @@ func _is_for_key(state: State, key: String) -> bool:
 	return state.event["enabled"] and trigger["type"] == "key" and trigger["key"] == key
 
 
-func _remember(event: Dictionary, text: String) -> void:
+func _remember(event: Dictionary, text: String, is_error := false) -> void:
 	recent.push_front(
 		{
 			"time": Time.get_time_string_from_system(),
@@ -379,3 +381,4 @@ func _remember(event: Dictionary, text: String) -> void:
 	if recent.size() > MAX_RECENT:
 		recent.pop_back()
 	recent_changed.emit()
+	noted.emit(event["id"], EventRegistry.title(event), text, is_error)

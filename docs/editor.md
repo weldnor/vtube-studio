@@ -140,3 +140,15 @@ A frame with a name and a color groups nodes in the graph, as in Blender. It doe
 - **Add a node:** drag it onto the frame. **Remove:** select the node and press `Alt+P`.
 - **Name and color:** the "Frame" panel on the right, when one frame is selected. `F2` and a double click on the frame lead to the name.
 - **Delete:** `X` on a frame removes only the frame, the nodes stay. An empty frame disappears by itself.
+
+## Log
+
+The "Log" tab at the bottom of the window, on every tab of the editor, keeps what has happened since the start: errors of the camera, the outputs and
+the sound, events, and what scripts print. A click on an entry opens the node, the event or the line of the script that it is about.
+
+- "Problems" shows errors and warnings, "Errors" only errors. The list next to them chooses one source, for example "Script".
+- The same message is written once with a counter, `×24`.
+- A new error adds a number to the title of the closed tab. The panel never opens by itself, so nothing moves during a call.
+- "Copy" takes the entries that are shown, for a bug report. Look through them first: they may have names of files and folders.
+
+The red card on the right is about what is wrong now, the log keeps it after it has ended. The log is not saved to a file.
