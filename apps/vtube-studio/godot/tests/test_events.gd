@@ -54,6 +54,7 @@ func data(events: Array) -> Dictionary:
 			{"id": "stars", "type": "text", "text": "*", "visible": false},
 			{"id": "gift", "type": "model", "model": file, "play": "event"},
 			{"id": "side", "type": "camera", "position": [80, 0, 80]},
+			{"id": "music", "type": "sound", "autostart": false},
 		]
 	)
 	# A character needs all the tracking, so it is here only when it is moved.
@@ -798,3 +799,42 @@ func test_a_loud_voice() -> void:
 	microphone.poll(now, model.project.analyses().has("voice"))
 	check_eq(device.log[-1], "stop", "the microphone is closed for a disabled event")
 	stop()
+
+
+func test_sound_objects() -> void:
+	var path := preload("res://tests/test_project_files.gd").tone(
+		OS.get_cache_dir().path_join("vtube-events-%d.wav" % OS.get_process_id()), 1.0
+	)
+	var playing := func(action := "play", scene := "main") -> Dictionary:
+		return {"type": "scene_sound", "scene": scene, "object": "music", "do": action}
+	await start([
+		event("once", on_key("A"), [playing.call()]),
+		event("stop", on_key("B"), [playing.call("stop")]),
+		event("held", on_key("C"), [playing.call()], {"mode": "hold"}),
+		event("away", on_key("D"), [{"type": "scene", "scene": "break"}]),
+	])
+	check_eq(model.scenes.set_object_value("main", "music", "file", path), "", "the file")
+	use()
+	var is_on := func() -> bool: return host.sounds.is_playing("main", "music")
+	press("A")
+	check(is_on.call(), "started")
+	host.release_key("A")
+	tick()
+	check(is_on.call(), "once: it goes on")
+	tap("B")
+	check(not is_on.call(), "stopped")
+	press("C")
+	check(is_on.call(), "while the key is held")
+	host.release_key("C")
+	tick(0.03)
+	check(not is_on.call(), "released")
+	press("A")
+	tap("D")
+	check(not is_on.call(), "the scene is gone")
+	host.release_key("A")
+	tap("A")
+	check("not on the air" in texts()[0], "told: %s" % texts()[0])
+	var wrong: Array = [event("bad", on_key("E"), [playing.call().merged({"object": "stars"}, true)])]
+	check_eq(EventChecker.new(model.checked_scenes, {}, "").check(wrong), [], "only a sound can play")
+	stop()
+	DirAccess.remove_absolute(path)

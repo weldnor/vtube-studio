@@ -181,6 +181,48 @@ func test_a_sound_goes_to_the_output() -> void:
 	close()
 
 
+func test_sound_of_a_scene() -> void:
+	var path := OS.get_cache_dir().path_join("vtube-scene-%d.wav" % OS.get_process_id())
+	tone(1000.0, 0.5, 0.5, false).save_to_wav(path)
+	await open()
+	var scenes := [SceneRegistry.new_scene("main", "Main"), SceneRegistry.new_scene("break", "Break")]
+	for scene: Dictionary in scenes:
+		scene["objects"] = [scene["objects"][0]]
+	scenes[0]["objects"].append(
+		{"id": "music", "type": "sound", "file": path, "loop": true, "volume": 6.0, "fade_out": 0.2}
+	)
+	var data: Dictionary = model.copy_state()
+	data["scenes"] = scenes
+	data["nodes"].append_array([
+		{"id": "color", "type": "ColorSource"},
+		{"id": "show", "type": "SceneRender", "params": {"scene": "main"}},
+		{"id": "view", "type": "Output"},
+	])
+	data["links"].append_array([
+		{"from": ["color", "video"], "to": ["show", "video"]},
+		{"from": ["show", "video"], "to": ["view", "video"]},
+	])
+	check_eq(model.load_text(JSON.stringify(data), "res://t.vtube"), PackedStringArray(), "open")
+	check_eq(Array(model.errors), [], "no errors")
+	check_eq(show_.apply(model.working), "", "apply")
+	await wait(0.3)
+	check(show_.sounds.is_playing("main", "music"), "it goes also while nobody hears")
+	var is_heard := func() -> bool: return strength(heard.slice(-4800), 1000.0) > 0.1
+	session.start_output("virtual_microphone")
+	check(await until(is_heard), "heard when the output starts")
+	await wait(0.8)
+	check(is_heard.call(), "in a loop")
+	show_.commands.show_scene("test", "break")
+	check(await until(func() -> bool: return not is_heard.call()), "silent with another scene")
+	check(show_.sounds.voices().is_empty(), "nothing plays")
+	show_.commands.show_scene("test", "main")
+	check(await until(is_heard), "again")
+	show_.clear()
+	check(show_.sounds.voices().is_empty(), "the project is closed")
+	close()
+	DirAccess.remove_absolute(path)
+
+
 func test_listen_and_record_without_an_output() -> void:
 	await open()
 	var before := AudioServer.is_bus_mute(0)

@@ -138,6 +138,9 @@ func _read_fields(
 				_add(scene, object, mistake)
 			target[key] = value if mistakes.is_empty() else []
 			continue
+		if spec["kind"] == "sound" and is_same(value, ""):
+			target[key] = value  # not chosen yet
+			continue
 		var error := ParamSpec.check(spec, value)
 		if error != "":
 			_add(scene, object, "'%s' %s" % [key, error])
@@ -149,7 +152,7 @@ func _read_fields(
 				value = ""
 			elif AvatarMotion.check(value) != "":
 				_add(scene, object, "file '%s' %s" % [value, AvatarMotion.check(value)])
-		elif spec["kind"] in ["model", "avatar", "image"]:
+		elif spec["kind"] in ["model", "avatar", "image", "sound"]:
 			value = Assets.resolve(value, _base_dir)
 			if not Assets.exists(value):
 				_add(scene, object, "file '%s' was not found" % value)

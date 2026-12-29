@@ -196,6 +196,16 @@ const ACTIONS: Dictionary = {
 			},
 		},
 	},
+	"scene_sound":
+	{
+		"title": "Play or stop a Sound object",
+		"fields":
+		{
+			"scene": {"kind": "scene", "default": ""},
+			"object": {"kind": "object", "default": ""},
+			"do": {"kind": "choice", "default": "play", "options": {"play": "Play", "stop": "Stop"}},
+		},
+	},
 	"signal": {"title": "Send a signal", "fields": {"name": {"kind": "text", "default": "signal"}}},
 }
 

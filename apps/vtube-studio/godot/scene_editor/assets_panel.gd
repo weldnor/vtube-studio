@@ -354,11 +354,6 @@ func _show_action(kind: String) -> void:
 	if kind == "script":
 		add_button.text = "Assign to %s" % _edit.owner_title()
 		add_button.disabled = _edit.scene == "" or not _edit.can_take(_edit.selected, selected)
-	elif kind == "sound":
-		add_button.disabled = true
-		add_button.tooltip_text = (
-			"Choose it in a Sound file node on Pipeline or in an action “Play a sound” on Events"
-		)
 	elif kind == "pose":
 		add_button.disabled = true
 		add_button.tooltip_text = (

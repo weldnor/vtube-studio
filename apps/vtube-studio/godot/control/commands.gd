@@ -343,12 +343,17 @@ func flush(show: Callable) -> PackedStringArray:
 	var sounds := _sounds
 	_sounds = []
 	for item: Array in sounds:
-		if sound_out.is_valid() and sound_out.call(item[0], item[1]):
-			_is_silence_told = false
-		elif not _is_silence_told:
-			_is_silence_told = true
-			errors.append(NOT_HEARD)
+		var error := note_sound(sound_out.is_valid() and sound_out.call(item[0], item[1]))
+		if error != "":
+			errors.append(error)
 	return errors
+
+
+## Something was played. Returns `NOT_HEARD` for the first sound that nobody hears, or an empty string.
+func note_sound(is_heard: bool) -> String:
+	var is_news := not is_heard and not _is_silence_told
+	_is_silence_told = not is_heard
+	return NOT_HEARD if is_news else ""
 
 
 static func _is_of_node(key: Array) -> bool:

@@ -35,6 +35,7 @@ You can also write in your own editor ("Open externally"): a saved file is appli
 | `self:emit("hit", data)` | send a signal on behalf of the object: only those connected to it get it |
 | `object("tree"):connect("hit", handler)` | call the `handler` function when the object sends the signal; `disconnect` with the same values disconnects |
 | `object("timer"):start(3)`, `:stop()`, `:is_stopped()` | a timer: start it (without a number, for "Wait time"), stop it, ask for its state; `time_left` is how many seconds are left |
+| `object("music"):play()`, `:stop()`, `:is_playing()` | a "Sound" object: play it from the beginning, stop it, ask for its state, see [Sounds](#sounds) |
 | `self.bones.Head.rotation` | the turn that the script adds to a bone of an avatar, see [Bones and poses](#bones-and-poses) |
 | `object("avatar"):play("assets/wave.vrma")`, `:stop()` | play a pose or an animation of an avatar once, end it. `pose` is the field with the one that it keeps |
 | `print(...)` | write to the log |
@@ -116,6 +117,30 @@ end)
 - You can pass numbers, texts, `true`, `false` and tables of them. The receiver sees a copy.
 - A call is written with a colon. If the called function fails, its script stops, and the caller gets `nil`.
 - By the time of `start()` all scripts of the scene are loaded, so it can call the functions of any object.
+
+## Sounds
+
+`sound.play` plays a file once and forgets it. A [sound of the scene](scenes.md#sounds) can be stopped, repeated and changed while it plays.
+It sends the `finished` signal when the file ends by itself; a sound with "Loop" has no end.
+
+Music that gets quieter while you talk, on a scene with a sound whose `id` is `music`:
+
+```lua
+local music = object("music")
+
+function update(dt)
+  local wanted = tracking.voice > 0.3 and -20 or -6
+  music.volume = music.volume + (wanted - music.volume) * math.min(dt * 4, 1)
+end
+```
+
+One sound after another:
+
+```lua
+object("intro"):connect("finished", function()
+  object("music"):play()
+end)
+```
 
 ## Bones and poses
 

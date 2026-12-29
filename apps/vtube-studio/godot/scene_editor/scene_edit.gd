@@ -16,6 +16,8 @@ const NEW_LIGHT := {"position": [-60.0, 60.0, 60.0]}
 const NEW_PARTICLES := {"position": [0.0, 0.0, -45.0]}
 const NEW_TEXT := {"position": [0.0, -38.0]}
 
+## Kinds of files that become objects.
+const OBJECT_FILES: Array[String] = ["model", "avatar", "image", "sound"]
 const SCRIPTS_FOLDER := "scripts"
 const NEW_SCRIPT := """-- self is %s.
 local time = 0
@@ -233,7 +235,7 @@ func why_not_add(object_type: String) -> String:
 	return ""
 
 
-## Adds an object in a sensible place and selects it. A model, a character and an image need a `file`:
+## Adds an object in a sensible place and selects it. A model, a character and an image need a `file`, a sound may have one:
 ## one from elsewhere is copied into the project first, which takes some time. `place` may have the "parent"
 ## and the "position" in it.
 func add(object_type: String, file: String = "", place: Dictionary = {}) -> void:
@@ -255,7 +257,7 @@ func add(object_type: String, file: String = "", place: Dictionary = {}) -> void
 ## Adds an object for a file of any supported format.
 func add_file(file: String, place: Dictionary = {}) -> void:
 	var kind := Assets.kind_of(file)
-	if kind in ["model", "avatar", "image"]:
+	if kind in OBJECT_FILES:
 		add(kind, file, place)
 	else:
 		refused.emit("Cannot add '%s' to a scene." % file.get_file())
@@ -270,7 +272,7 @@ func can_take(parent: String, file: String) -> bool:
 		return false
 	if kind == "script":
 		return parent == "" or SceneRegistry.fields(parent_type).has("script")
-	return kind in ["model", "avatar", "image"] and SceneRegistry.check_parent(kind, parent_type) == ""
+	return kind in OBJECT_FILES and SceneRegistry.check_parent(kind, parent_type) == ""
 
 
 ## Puts the file into `parent`, see `can_take`.
@@ -349,6 +351,10 @@ func _place(to_scene: String, object_type: String, path: String, place: Dictiona
 			values = {"parent": _head_owner()}
 		"image":
 			values = {"image": path}
+		"sound":
+			values = {"file": path} if path != "" else {}
+			place = place.duplicate()
+			place.erase("position")  # it has none
 		"particles":
 			values = NEW_PARTICLES.duplicate()
 		"text":

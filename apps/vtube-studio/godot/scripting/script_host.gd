@@ -36,6 +36,9 @@ var files := ScriptFiles.new()
 ## What scripts printed and their mistakes, the oldest first.
 var entries: Array[Entry] = []
 
+## The "sound" objects, the same for all who use them.
+var sounds: SceneSounds
+
 var _commands: Commands
 var _stage: SceneStage
 var _tracking: Tracking
@@ -61,6 +64,7 @@ func _init(
 	_stage = stage
 	_tracking = tracking
 	_timers = SceneTimers.new(commands)
+	sounds = SceneSounds.new(commands)
 	files.changed.connect(_on_file_changed)
 
 
@@ -180,6 +184,8 @@ func tick(now: float, signals: Array) -> void:
 	for timer: Array in _timers.due():
 		if _timers.take_due(timer):
 			_emit(timer[0], timer[1], SceneTimers.SIGNAL, [], 0)
+	for key: Array in sounds.finished:
+		_emit(key[0], key[1], SceneSounds.SIGNAL, [], 0)
 	_call_all(running, "update", [step])
 	_follow_scenes()  # a scene that has just been shown starts before its first frame
 
@@ -204,6 +210,7 @@ func _follow_scenes() -> void:
 		if key[0] not in shown:
 			_drop(key, false)
 	_timers.follow(shown)
+	sounds.follow()  # first, so that `start` can stop them
 	for scene in shown:
 		# All of them are loaded first, so that `start` can call the functions of the others.
 		var fresh: Array[ScriptRunner] = []
@@ -288,6 +295,7 @@ func _depth_of(scene: String, object: String) -> int:
 
 func _load(scene: String, object: String, path: String) -> ScriptRunner:
 	var api := ScriptApi.new(_commands, _stage, _timers, _tracking, scene, object)
+	api.sounds = sounds
 	var runner := ScriptRunner.new(api, path)
 	_runners[[scene, object]] = runner
 	var old: Entry = _errors.get(path)

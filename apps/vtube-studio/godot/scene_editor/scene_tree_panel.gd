@@ -329,7 +329,8 @@ func _fill_menu() -> void:
 	_actions.clear()
 	_menu_files.clear()
 	_add_title(ParamControl.PROJECT)
-	var own := files.list(Assets.MODEL_EXTENSIONS + Assets.AVATAR_EXTENSIONS + Assets.IMAGE_EXTENSIONS)
+	var own := files.list(Assets.MODEL_EXTENSIONS + Assets.AVATAR_EXTENSIONS + Assets.IMAGE_EXTENSIONS
+		+ Assets.SOUND_EXTENSIONS)
 	var titles := ModelLibrary.titles(own)
 	for i in own.size():
 		var path := own[i]
@@ -345,7 +346,7 @@ func _fill_menu() -> void:
 	for path in ModelLibrary.built_in_avatars():
 		_add_to_menu(ModelLibrary.title(path), "avatar", func() -> void: _edit.add("avatar", path), path)
 	_add_title("Scene")
-	for type: String in ["light", "camera", "webcam", "head", "hand", "particles"]:
+	for type: String in ["light", "camera", "webcam", "head", "hand", "particles", "sound"]:
 		_add_to_menu(SceneRegistry.title(type), type, func() -> void: _edit.add(type))
 	_add_title("Over the frame")
 	_add_to_menu("Text", "text", func() -> void: _edit.add("text"))

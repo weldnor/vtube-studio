@@ -65,6 +65,7 @@ const OBJECT_COLORS: Dictionary = {
 	"image": Color("6fa5c8"),
 	"text": Color("6fa5c8"),
 	"timer": Color("b08ad6"),
+	"sound": Color("e39a5c"),
 }
 ## Colors of the kinds of files, see `Assets.kind_of`.
 const FILE_COLORS: Dictionary = {

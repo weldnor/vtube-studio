@@ -28,6 +28,7 @@ var on_call: Callable
 var on_find: Callable
 ## Gets (object, signal, arguments).
 var on_emit: Callable
+var sounds: SceneSounds
 
 var _commands: Commands
 var _stage: SceneStage
@@ -215,6 +216,23 @@ func stop_timer(id: String) -> void:
 
 func is_timer_stopped(id: String) -> bool:
 	return _timers.is_stopped(scene, id)
+
+
+func is_sound(id: String) -> bool:
+	return _commands.object_type(scene, id) == SceneSounds.TYPE
+
+
+func play_object(id: String) -> Variant:
+	var error := sounds.play(scene, id)
+	return true if error == "" else _fail(error)
+
+
+func stop_object(id: String) -> void:
+	sounds.stop(scene, id)
+
+
+func is_object_playing(id: String) -> bool:
+	return sounds.is_playing(scene, id)
 
 
 func has_function(id: String, function: String) -> bool:

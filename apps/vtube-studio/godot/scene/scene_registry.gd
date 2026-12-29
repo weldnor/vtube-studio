@@ -35,7 +35,7 @@ const BONE_TURN := {"kind": "vector3", "default": [0.0, 0.0, 0.0], "min": -36000
 
 ## Every type also has the fields of `COMMON`. `is_flat` marks objects that lie over the frame,
 ## `moves` gives the type the fields of `MOTION`. `is_logic` marks objects without a picture and a
-## place: only scripts use them, `SceneRuntime` does not know them.
+## place: `SceneRuntime` does not know them.
 const TYPES: Dictionary = {
 	"model":
 	{
@@ -276,6 +276,29 @@ const TYPES: Dictionary = {
 			},
 			"one_shot": {"kind": "bool", "default": false},
 			"autostart": {"kind": "bool", "default": false},
+		},
+	},
+	# See `SceneSounds`.
+	"sound":
+	{
+		"title": "Sound",
+		"is_flat": false,
+		"is_logic": true,
+		"fields":
+		{
+			# An empty path is not chosen yet: silence.
+			"file": {"kind": "sound", "default": ""},
+			"volume": {
+				"kind": "float", "default": 0.0, "min": -60.0, "max": 12.0, "title": "Volume, dB",
+			},
+			"loop": {"kind": "bool", "default": false},
+			"autostart": {"kind": "bool", "default": true, "title": "Play when the scene is shown"},
+			"fade_in": {
+				"kind": "float", "default": 0.0, "min": 0.0, "max": 60.0, "title": "Fade in, s",
+			},
+			"fade_out": {
+				"kind": "float", "default": 0.5, "min": 0.0, "max": 60.0, "title": "Fade out, s",
+			},
 		},
 	},
 }

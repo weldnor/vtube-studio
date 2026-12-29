@@ -35,7 +35,7 @@ local PARTS, PLACE = {}, {}
 
 local builtin = {}
 local owners = setmetatable({}, {__mode = 'k'})
-local common, timer, avatar = {}, {}, {}
+local common, timer, player, avatar = {}, {}, {}, {}
 
 local vector = {__metatable = false}
 local function axis_of(self, key)
@@ -152,6 +152,7 @@ local function proxy(target, id, title)
 		if has_methods then
 			if common[field] then return common[field] end
 			if timer[field] and api.is_timer(id) then return timer[field] end
+			if player[field] and api.is_sound(id) then return player[field] end
 			if (avatar[field] or field == 'bones') and api.is_avatar(id) then
 				return avatar[field] or bones_of(id)
 			end
@@ -248,6 +249,11 @@ function timer.start(me, seconds)
 end
 function timer.stop(me) api.stop_timer(id_of(me, 'stop')) end
 function timer.is_stopped(me) return api.is_timer_stopped(id_of(me, 'is_stopped')) end
+function player.play(me)
+	if not api.play_object(id_of(me, 'play')) then error(why(), 2) end
+end
+function player.stop(me) api.stop_object(id_of(me, 'stop')) end
+function player.is_playing(me) return api.is_object_playing(id_of(me, 'is_playing')) end
 function avatar.play(me, path)
 	local id = id_of(me, 'play')
 	check_text('play', path)
@@ -368,6 +374,8 @@ func run(text: String) -> Problem:
 			"show_camera": api.show_camera, "play_sound": api.play_sound, "send": api.send, "log": api.write_log,
 			"object": api.object, "is_timer": api.is_timer, "start_timer": api.start_timer,
 			"stop_timer": api.stop_timer, "is_timer_stopped": api.is_timer_stopped,
+			"is_sound": api.is_sound, "play_object": api.play_object, "stop_object": api.stop_object,
+			"is_object_playing": api.is_object_playing,
 			"is_avatar": api.is_avatar, "play_pose": api.play_pose, "stop_pose": api.stop_pose,
 			"has_function": api.has_function, "call": _call_other, "emit": _emit, "listen": _listen,
 		}
