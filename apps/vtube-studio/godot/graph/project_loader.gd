@@ -311,6 +311,9 @@ func _read_params(node: Project.GraphNodeData, params: Variant, base_dir: String
 			_node_error(node.id, "unknown parameter '%s'" % key)
 	for key: String in specs:
 		var value: Variant = params.get(key, specs[key]["default"])
+		if specs[key].get("may_be_empty", false) and value is String and value == "":
+			node.params[key] = value
+			continue
 		var error := ParamSpec.check(specs[key], value)
 		if error != "":
 			_node_error(node.id, "parameter '%s' %s" % [key, error])

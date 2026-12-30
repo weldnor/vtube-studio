@@ -83,7 +83,7 @@ func test_registry_has_all_mvp_nodes() -> void:
 	for type: String in [
 		"AudioGate", "AudioEq", "AudioLowPass", "AudioHighPass", "AudioCompressor", "AudioLimiter",
 		"AudioReverb", "AudioDelay", "AudioChorus", "AudioDistortion", "AudioPitchShift",
-		"AudioFormantShift", "AudioRobot", "AudioPreview", "AudioRecorder",
+		"AudioFormantShift", "AudioRobot", "AudioPreview", "AudioRecorder", "AudioDenoise",
 	]:
 		expected[type] = [["audio"], ["audio"]]
 	check_eq(ports, expected, "ports")

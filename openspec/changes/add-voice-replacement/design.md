@@ -97,6 +97,34 @@ of the virtual camera, with a button. "Video delay" is 0 by default and only the
 
 Rejected: delaying the picture without asking (the user sees themselves late in the call).
 
+### 6. Pauses and loudness
+
+OpenVoice V2 turns noise in a pause into a comb of harmonics of its frame rate, 86 Hz, about 5 dB quieter than the noise. It also
+converts very quiet and very loud speech differently from speech at -20 dB. So `vtube-voice` brings the voice to one loudness before
+the model and silences the pauses after it. The pauses are found in the sound that comes in, which is ahead of the converted one, so the
+gate opens before a word and adds no latency. Until a voice was heard, the gate is open.
+
+Measured with OpenVoice V2 and 4 s of noise from -90 to -40 dB after speech: the pause was -87 to -45 dB before and is digital
+silence now. In 20 s of speech with noise at -65 and -50 dB, at three volumes, none of the 747 frames of speech was cut.
+MeanVC2 goes through the same code, but was not measured with it.
+
+Rejected: a "Noise gate" node after the voice changer (it follows the microphone, so it would cut the ends of words).
+
+### 7. Strength
+
+OpenVoice V2 describes a voice with 256 numbers, so the target may lie between the voice of the user and the sample. One
+recording of a user, 4 s of a quiet male voice from a distance converted to a female one, was lost completely at full strength
+and mostly heard right at 50-70%:
+
+| Strength | Whisper large-v3-turbo hears | Like the sample |
+|---|---|---|
+| 100% | nothing of the phrase | 0.69 |
+| 70% | the count and a part of the question | 0.64 |
+| 50% | nearly all | 0.45 |
+
+Clean synthetic speech was heard right at 100% with the same sample, also with the noise of the same room. Neither a longer window
+nor the whole phrase at once helped. The default stays 100%. MeanVC2 does not know the voice of the user, so it has no strength.
+
 ## Risks / Trade-offs
 
 - Words get less clear: with OpenVoice V2 14% of Russian words are heard wrong against 6% in the originals, with MeanVC2

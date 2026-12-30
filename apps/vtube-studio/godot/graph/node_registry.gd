@@ -331,7 +331,8 @@ const TYPES: Dictionary = {
 		"constants": ["audio"],
 		"params":
 		{
-			"file": {"kind": "sound", "default": ""},
+			# Without a file the node is silent: the user chooses or records one later.
+			"file": {"kind": "sound", "default": "", "may_be_empty": true},
 			"volume": {"kind": "float", "default": 0.0, "min": -60.0, "max": 12.0, "title": "Volume, dB"},
 			"loop": {"kind": "bool", "default": false},
 			"plays":
@@ -588,6 +589,17 @@ const TYPES: Dictionary = {
 			"mix": {"kind": "float", "default": 1.0, "min": 0.0, "max": 1.0},
 		},
 	},
+	# Another process removes the noise, see `DenoiseLink`.
+	"AudioDenoise":
+	{
+		"title": "Noise removal",
+		"keywords": "voice noise suppression cancellation denoise background keyboard mouse knocks ai neural",
+		"category": "Sound",
+		"inputs": {"audio": {"type": "audio"}},
+		"outputs": {"audio": "audio"},
+		"params": {"amount": {"kind": "float", "default": 1.0, "min": 0.0, "max": 1.0}},
+		"max_count": 1,
+	},
 	# Another process changes the voice to the one of the recording at "sample", see `VoiceLink`.
 	"AudioVoice":
 	{
@@ -610,6 +622,8 @@ const TYPES: Dictionary = {
 					"auto": "Automatic", "openvoice": "OpenVoice V2 (GPU)", "meanvc2": "MeanVC2 (processor)",
 				},
 			},
+			# Less is closer to the voice of the user, and the words are clearer. Only OpenVoice V2 can do it.
+			"strength": {"kind": "float", "default": 1.0, "min": 0.3, "max": 1.0},
 		},
 		"max_count": 1,
 	},

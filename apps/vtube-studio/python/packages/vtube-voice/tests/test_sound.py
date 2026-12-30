@@ -88,6 +88,7 @@ class Louder:
 
     def __init__(self) -> None:
         self.learnt_from: list[int] = []
+        self.voices: list[float] = []
         self.steps = 0
 
     def describe(self, speech: Samples) -> Samples:
@@ -97,6 +98,7 @@ class Louder:
     def run(self, frames: Samples, user: Samples, voice: Samples) -> Samples:
         assert frames.shape == (openvoice.ALL, openvoice.BINS)
         self.steps += 1
+        self.voices.append(float(voice[0, 0, 0]))
         return np.repeat(frames.sum(axis=1), openvoice.HOP)
 
 
@@ -123,6 +125,17 @@ def test_openvoice_is_silent_until_the_voice_is_learnt(say: Say) -> None:
     needed = [seconds * openvoice.RATE for seconds in openvoice.LEARN_S]
     assert len(model.learnt_from) == len(needed)
     assert all(got >= least for got, least in zip(model.learnt_from, needed, strict=True))
+
+
+def test_openvoice_with_less_strength_is_between_the_voices(say: Say) -> None:
+    model: Any = Louder()  # the voice of the user is 0
+    conversion = OpenVoiceConversion(model)
+    conversion.set_voice(np.full((1, 256, 1), 2.0, np.float32))
+    conversion.learn(say(6, openvoice.RATE))
+    for strength in (1.0, 0.5, 0.0):
+        conversion.strength = strength
+        conversion.convert(say(1, openvoice.RATE))
+        assert model.voices[-1] == pytest.approx(2.0 * strength)
 
 
 def test_openvoice_keeps_the_time(say: Say) -> None:

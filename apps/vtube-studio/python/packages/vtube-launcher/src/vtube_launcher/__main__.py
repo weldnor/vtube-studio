@@ -198,22 +198,23 @@ def main() -> int:
         output += ["--browser-port", str(args.browser_port)]
     if args.dry_run_output:
         output.append("--dry-run")
-    hotkeys_port, voice_port = free_port(), free_port()
-    hotkeys_request, voice_request = (
-        Path(tempfile.gettempdir()) / f"vtube-{name}-{os.getpid()}" for name in ("hotkeys", "voice")
-    )
-    hotkeys_request.unlink(missing_ok=True)
-    voice_request.unlink(missing_ok=True)
-    hotkeys = Child(
-        "hotkeys",
-        [*bundle.python_command("vtube_hotkeys"), "--port", str(hotkeys_port)],
-        environment=python_environment,
-    )
-    voice = Child(
-        "voice",
-        [*bundle.python_command("vtube_voice"), "--port", str(voice_port)],
-        environment=python_environment,
-    )
+    # Name -> the command of a process that runs only while Godot needs it, without its port.
+    helpers = {
+        "hotkeys": bundle.python_command("vtube_hotkeys"),
+        "voice": [*bundle.python_command("vtube_voice"), "--role", "voice"],
+        "noise": [*bundle.python_command("vtube_voice"), "--role", "noise"],
+    }
+    on_demand = []
+    helper_options = []
+    requests = []
+    for name, command in helpers.items():
+        port = free_port()
+        request = Path(tempfile.gettempdir()) / f"vtube-{name}-{os.getpid()}"
+        request.unlink(missing_ok=True)
+        requests.append(request)
+        child = Child(name, [*command, "--port", str(port)], environment=python_environment)
+        on_demand.append(OnDemand(child, request))
+        helper_options += [f"--{name}-port={port}", f"--{name}-request={request}"]
     children = [
         Child("tracker", tracker, environment=python_environment),
         Child("output", output, environment=python_environment),
@@ -229,10 +230,7 @@ def main() -> int:
                 f"--output-port={launch.output_port}",
                 *([f"--mcp-port={launch.mcp_port}"] if launch.mcp else []),
                 f"--settings={settings_file}",
-                f"--hotkeys-port={hotkeys_port}",
-                f"--hotkeys-request={hotkeys_request}",
-                f"--voice-port={voice_port}",
-                f"--voice-request={voice_request}",
+                *helper_options,
             ],
             restart_arguments=["--restart"],
             environment=godot_environment,
@@ -246,12 +244,11 @@ def main() -> int:
     try:
         for child in children:
             child.start()
-        on_demand = [OnDemand(hotkeys, hotkeys_request), OnDemand(voice, voice_request)]
         return watch(children, stop, on_demand)
     finally:
-        stop_all([*children, hotkeys, voice])
-        hotkeys_request.unlink(missing_ok=True)
-        voice_request.unlink(missing_ok=True)
+        stop_all([*children, *(extra.child for extra in on_demand)])
+        for request in requests:
+            request.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

@@ -71,6 +71,13 @@ While the model learns the voice of the user, the node SHALL give silence and MU
 - **WHEN** OpenVoice V2 works and the user says the first words after the start
 - **THEN** the virtual microphone is silent until the voice is learnt, and then gives the new voice
 
+### Requirement: Silent pauses and even loudness
+The process SHALL bring the voice of the user to an even loudness before the model and SHALL give silence in the pauses of the speech. This MUST NOT add latency.
+
+#### Scenario: Noise of a room
+- **WHEN** the user stops speaking in a room with a steady noise
+- **THEN** the changed voice is silent until the next word, and the next word is heard from its beginning
+
 ### Requirement: Constant sound
 A sound port SHALL be a stream unless its node type marks it as a constant. The output of "Sound file" and the input "sample" MUST be constants. A constant MUST be accepted by any sound input, and a stream MUST NOT be accepted by a constant input. A link into a constant input MUST look different from the others.
 

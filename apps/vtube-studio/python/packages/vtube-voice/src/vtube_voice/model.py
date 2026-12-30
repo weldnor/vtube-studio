@@ -9,6 +9,7 @@ from typing import Any, Protocol
 import numpy as np
 import numpy.typing as npt
 
+from .clean import Cleaner
 from .files import MEANVC2, OPENVOICE, File
 from .resample import Resampler, Samples
 
@@ -23,6 +24,8 @@ class NoGpuError(RuntimeError):
 
 class Conversion(Protocol):
     """One stream of sound."""
+
+    strength: float  # from 0, the voice of the user, to 1, the new one; not every model can do it
 
     def set_voice(self, voice: Numbers) -> None:
         """The voice to convert to. The first one comes before the sound."""
@@ -99,12 +102,18 @@ class Stream:
         self.conversion = conversion
         self._into = Resampler(RATE, model.rate)
         self._back = Resampler(model.rate, RATE)
+        self._cleaner = Cleaner(RATE)
         self.waiting = 0  # samples that came in and did not go out yet
+
+    def listen(self, samples: Samples) -> None:
+        """Takes the loudness of the user from a whole phrase, not from the stream."""
+        self._cleaner.listen(samples)
 
     def convert(self, samples: Samples) -> Samples:
         self.waiting += len(samples)
+        samples = self._cleaner.prepare(samples)
         result = self._back.convert(self.conversion.convert(self._into.convert(samples)))
-        result = result[: self.waiting]
+        result = self._cleaner.finish(result[: self.waiting])
         self.waiting -= len(result)
         return result
 
@@ -112,6 +121,7 @@ class Stream:
         """Forgets the sound that did not go out yet, and tells how many samples that is."""
         lost, self.waiting = self.waiting, 0
         self.conversion.restart()
+        self._cleaner.restart()
         self._into.reset()
         self._back.reset()
         return lost

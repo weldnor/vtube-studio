@@ -575,6 +575,35 @@ func test_recording() -> void:
 	remove_files()
 
 
+func test_a_file_node_records_the_microphone() -> void:
+	start()
+	var old := OS.get_cache_dir().path_join("vtube-old-%d.wav" % OS.get_process_id())
+	tone(300.0).save_to_wav(old)
+	var file := ["AudioFile", {"file": old, "plays": "always"}, {}]
+	runner.apply(graph({"file": file, "out": ["AudioOutput", {}, {"audio": "file"}]}))
+	runner.set_running(true, false)
+	check(await until(func() -> bool: return runner.is_playing_file("file")), "plays")
+	check(not microphone.is_held, "the microphone is closed")
+	var path := new_path()
+	check_eq(runner.start_recording("file", path), "", "starts without a microphone node")
+	check(not runner.is_playing_file("file"), "the microphone does not hear the old file")
+	check(microphone.is_held, "the microphone is open")
+	check(await until(func() -> bool: return runner.recorded_s("file") > 0.6), "goes on")
+	check(not runner.is_playing_file("file"), "still silent")
+	check_eq(runner.stop_recording("file"), path, "path")
+	check(not microphone.is_held, "the microphone is closed again")
+	check(runner.is_playing_file("file"), "plays on")
+	var data := AudioStreamWAV.load_from_file(path).data
+	var frames := PackedVector2Array()
+	for i in range(14400, 24000):
+		frames.append(Vector2(data.decode_s16(i * 4), data.decode_s16(i * 4 + 2)) / 32767.0)
+	check(absf(strength(frames, 1000.0) - 0.25) < 0.02, "the voice: %s" % strength(frames, 1000.0))
+	check(strength(frames, 300.0) < 0.01, "and nothing else")
+	stop()
+	remove_files()
+	DirAccess.remove_absolute(old)
+
+
 func test_recording_without_sound_or_disk() -> void:
 	start()
 	microphone.choice = Microphone.OFF

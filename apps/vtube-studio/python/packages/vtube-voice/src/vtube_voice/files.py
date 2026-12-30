@@ -119,6 +119,14 @@ MEANVC2 = tuple(
     )
 )
 
+DPDFNET = File(
+    "dpdfnet/dpdfnet2_48khz_hr.onnx",
+    "https://huggingface.co/Ceva-IP/DPDFNet/resolve/"
+    "dd6818d00f50c836fed43a6243ebe49116de5964/onnx/dpdfnet2_48khz_hr.onnx",
+    10_493_337,
+    "7f0575a5cec0ba4ffd8f8bd657e06d007e4ccdd955d76faab922b9d3291dc14b",
+)
+
 
 def runtime_file() -> File | None:
     """ONNX Runtime for this computer, or None when the voice changer is not offered here."""
@@ -138,10 +146,12 @@ def data_dir() -> Path:
 
 
 class Store:
-    """The files in one folder. Whatever has its final name there was verified."""
+    """The files in one folder. Whatever has its final name there was verified. Two processes may fill
+    it at the same time: each has a role, and its unfinished files have the role in their names."""
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, role: str = "") -> None:
         self.folder = folder
+        self._unfinished = f".{role}" if role else ""
 
     def path(self, file: File) -> Path:
         """The file itself, or the folder that a wheel is unpacked to."""
@@ -160,6 +170,10 @@ class Store:
         """Downloads what is missing. `progress` gets the bytes that are here already."""
         done = 0
         for file in self.missing(files):
+            if self._is_here(file):  # the other process was faster
+                done += file.size
+                progress(done)
+                continue
             self._fetch(file, lambda count, before=done: progress(before + count), is_stopped)  # type: ignore[misc]
             done += file.size
 
@@ -174,7 +188,7 @@ class Store:
     ) -> None:
         name = file.path.rsplit("/", 1)[-1]
         target = self.folder / file.path
-        part = target.with_name(target.name + ".part")
+        part = target.with_name(f"{target.name}{self._unfinished}.part")
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             self._download(file, part, progress, is_stopped)
@@ -184,10 +198,10 @@ class Store:
                 part.unlink()
                 raise DownloadError(f"The downloaded file {name} is damaged.")
             if file.is_wheel:
-                self._unpack(part, self.path(file))
+                self._unpack(file, part)
                 part.unlink()
             else:
-                part.replace(target)
+                self._finish(file, part)
         except (OSError, http.client.HTTPException, zipfile.BadZipFile) as error:
             reason = error.reason if isinstance(error, urllib.error.URLError) else error
             raise DownloadError(f"Cannot download {name}: {reason}") from error
@@ -221,10 +235,24 @@ class Store:
         if have < file.size:
             raise OSError("the connection was interrupted")
 
-    @staticmethod
-    def _unpack(wheel: Path, folder: Path) -> None:
-        temporary = folder.with_name(folder.name + ".unpacking")
+    def _finish(self, file: File, ready: Path) -> None:
+        """Gives a verified file or folder its final name, unless the other process has done it."""
+        try:
+            if not self._is_here(file):
+                ready.replace(self.path(file))
+                return
+        except OSError:
+            if not self._is_here(file):
+                raise
+        if ready.is_dir():
+            shutil.rmtree(ready, ignore_errors=True)
+        else:
+            ready.unlink()
+
+    def _unpack(self, file: File, wheel: Path) -> None:
+        folder = self.path(file)
+        temporary = folder.with_name(f"{folder.name}{self._unfinished}.unpacking")
         shutil.rmtree(temporary, ignore_errors=True)
         with zipfile.ZipFile(wheel) as archive:
             archive.extractall(temporary)
-        temporary.replace(folder)
+        self._finish(file, temporary)

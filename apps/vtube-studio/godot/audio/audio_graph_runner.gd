@@ -9,9 +9,9 @@ extends Node
 ## The sources and the bus of an end stay while the graph is being edited, only the chains between them
 ## are replaced, so the sound goes on.
 ##
-## A "Voice changer" splits the graph: what comes into it is an end of its own that goes to another
-## process, and what comes back is a source for the nodes after it. When it cannot work, it is like a muted
-## node.
+## A "Voice changer" and a "Noise removal" split the graph: what comes into such a node is an end of its
+## own that goes to another process, and what comes back is a source for the nodes after it, see `Detour`. When
+## the node cannot work, it is like a muted one.
 ##
 ## The speakers play one thing at a time, or the same voice would be heard twice with a small delay:
 ## a place that the user listens to turns off the place before it, and "Monitor" is silent meanwhile.
@@ -65,20 +65,12 @@ const OUTPUT := "AudioOutput"
 ## Nodes that let the sound through and look at it.
 const TAPS: Array[String] = [PREVIEW, RECORDER]
 const CHANGER := "AudioVoice"
+const DENOISER := "AudioDenoise"
 
 const VOICE_END := "output"
 const LISTEN_END := "listen"
 const CHANGER_END := "changer"
-
-## The changed voice comes in portions, and the frames of the application are not even. So much of it is
-## in stock when the next portion comes.
-const STOCK_S := 0.04
-## A bigger stock only makes the voice late. It gets smaller in the pauses of the speech.
-const BIG_STOCK_S := 0.12
-const HUGE_STOCK_S := 0.5
-const STOCK_WINDOW_S := 3.0
-const CHANGER_BUFFER_S := 2.0
-const PAUSE_LEVEL := 0.003  # -50 dB
+const DENOISER_END := "denoiser"
 
 
 ## Effect nodes in a row and what comes into them.
@@ -116,7 +108,7 @@ class Running:
 	var type: String
 	var effects: Array[AudioEffect]
 	var gate: NoiseGate  # only of a gate that the microphone goes through
-	var tap: AudioEffectCapture  # only of `TAPS`, and of a changer whose input is recorded
+	var tap: AudioEffectCapture  # only of `TAPS`, and of a changer or a file node that is recorded
 
 
 ## A bus that sources play into.
@@ -181,11 +173,13 @@ var microphone: Microphone:
 ## Changes the voice for the "Voice changer" node.
 var changer := VoiceLink.new():
 	set(value):
-		if changer.changed.is_connected(_on_changer_state):
-			changer.changed.disconnect(_on_changer_state)
 		changer = value
-		changer.changed.connect(_on_changer_state)
-		_on_changer_state()
+		_detours[CHANGER].link = value
+## Removes the noise for the "Noise removal" node.
+var denoiser := DenoiseLink.new():
+	set(value):
+		denoiser = value
+		_detours[DENOISER].link = value
 ## Makes the sound of the microphone; tests have their own.
 var create_input := func() -> AudioStream: return AudioStreamMicrophone.new()
 var is_capturing := false
@@ -222,14 +216,15 @@ var _sequence := 0
 var _next_us := 0  # when the first frame of `_pending` was heard, 0 is unknown
 var _pending := PackedVector2Array()  # already 48 kHz
 var _resampler := Resampler.new()
-var _changer_passes := true
-var _changer_capture: AudioEffectCapture  # what comes into the changer, null while nobody needs it
-var _changer_resampler := Resampler.new()
-var _stock := PackedVector2Array()  # the last frames that were given to the players of the changer
-var _old_frames := 0  # of what was said before the changer was needed again
-var _least_stock := INF  # in frames, in this window
-var _extra_stock := 0  # frames that make the voice late for nothing
-var _stock_window_s := 0.0
+## Type of a node -> its way to a process.
+var _detours := {CHANGER: Detour.new(CHANGER_END), DENOISER: Detour.new(DENOISER_END)}
+
+
+func _init() -> void:
+	_detours[CHANGER].link = changer
+	_detours[DENOISER].link = denoiser
+	for detour: Detour in _detours.values():
+		detour.passing_changed.connect(_on_passing_changed)
 
 
 ## Uses this project from now on, also when nothing has to be heard yet. New parameters go to the working
@@ -396,7 +391,8 @@ func file_position(id: String) -> float:
 	return clampf(_files[id].place / _files[id].length, 0.0, 1.0)
 
 
-## Of a "Sound recording", or of what comes into a "Voice changer". Returns an error text, or an empty string.
+## Of a "Sound recording", of what comes into a "Voice changer", or of the microphone for a "Sound file", which
+## is silent meanwhile. Returns an error text, or an empty string.
 func start_recording(id: String, path: String) -> String:
 	if _writers.has(id):
 		return "This node is recording already."
@@ -413,6 +409,8 @@ func start_recording(id: String, path: String) -> String:
 	_written.erase(id)
 	_read_places()  # the sound before the press of the button
 	_writers[id] = writer
+	if _files.has(id):
+		_forget_file(id)
 	_update()
 	return ""
 
@@ -433,9 +431,12 @@ func recorded_s(id: String) -> float:
 
 ## How much later the voice leaves the changer than it came in, NAN when it does not work now.
 func changer_latency_ms() -> float:
-	if _changer_capture == null or changer.state != VoiceLink.WORKING or _changer_slots().is_empty():
-		return NAN
-	return (changer.waiting + _stock_size()) / RATE * 1000.0
+	return _latency_ms(CHANGER)
+
+
+## The same for the noise removal.
+func noise_latency_ms() -> float:
+	return _latency_ms(DENOISER)
 
 
 ## Node id -> the peak in dB since the last call, only for nodes that work now.
@@ -478,7 +479,8 @@ func _process(delta: float) -> void:
 					if item.gate != null:
 						item.gate.advance(analyzer.db, analyzer.floor_db, delta)
 	_count_played()
-	_run_changer(delta)
+	for type: String in _detours:
+		_run_detour(type, delta)
 	_read()
 	_read_places()
 	_note_levels()
@@ -501,8 +503,11 @@ func _node(id: String, type: String) -> Project.GraphNodeData:
 
 
 func _recorded_node(id: String) -> Project.GraphNodeData:
-	var node := _node(id, RECORDER)
-	return node if node != null else _node(id, CHANGER)
+	for type: String in [RECORDER, CHANGER, FILE]:
+		var node := _node(id, type)
+		if node != null:
+			return node
+	return null
 
 
 ## Everything that has to work now: key of `_ends` -> Chain.
@@ -520,19 +525,19 @@ func _wanted_ends() -> Dictionary:
 	var heard: Array = result.values()
 	if not is_capturing and not listening.is_empty():
 		heard = [result.get(LISTEN_END)]  # the monitor is silent
-	_add_changer(result)
-	if heard.any(func(c: Chain) -> bool: return c != null and c.hears(CHANGER)):
-		heard.append(result[CHANGER_END])
+	_add_detours(result)
+	for end in _detours_of(heard, result):
+		heard.append(result[end])
 	for id: String in _writers:
-		var tried := _node(id, CHANGER)
-		if tried != null:
-			result["record " + id] = _plan_of(tried)
+		var alone := _node(id, CHANGER) if _node(id, CHANGER) != null else _node(id, FILE)
+		if alone != null:
+			result["record " + id] = _plan_of(alone)
 			continue
 		var node := _node(id, RECORDER)
 		# Usually the sound comes by on its way to another end.
 		if node != null and not result.values().any(func(c: Chain) -> bool: return c.passes(id)):
 			result["record " + id] = _plan_of(node)
-	_add_changer(result)
+	_add_detours(result)
 	for id: String in _files:
 		var node := _node(id, FILE)
 		if node == null or node.muted or not _files[id].by_button:
@@ -545,17 +550,39 @@ func _wanted_ends() -> Dictionary:
 	return result
 
 
-## The changer works only when somebody gets its sound.
-func _add_changer(ends: Dictionary) -> void:
-	if ends.has(CHANGER_END):
-		return
-	if ends.values().any(func(chain: Chain) -> bool: return chain.hears(CHANGER)):
-		ends[CHANGER_END] = _follow(_project, _project.find_type(CHANGER), "audio")
+## A detour works only when somebody gets its sound, maybe another detour.
+func _add_detours(ends: Dictionary) -> void:
+	var is_new := true
+	while is_new:
+		is_new = false
+		for type: String in _detours:
+			var key: String = _detours[type].end
+			if not ends.has(key) and ends.values().any(func(c: Chain) -> bool: return c.hears(type)):
+				ends[key] = _follow(_project, _project.find_type(type), "audio")
+				is_new = true
 
 
-## The sound of the place of a preview or a recording, also of a muted one.
+## Keys of the detours that these chains hear, also one behind another. `ends` has all of them.
+func _detours_of(chains: Array, ends: Dictionary) -> PackedStringArray:
+	var result: PackedStringArray = []
+	var queue := chains.duplicate()
+	while not queue.is_empty():
+		var chain: Chain = queue.pop_back()
+		for type: String in _detours:
+			var key: String = _detours[type].end
+			if chain != null and key not in result and chain.hears(type):
+				result.append(key)
+				queue.append(ends[key])
+	return result
+
+
+## The sound of the place of a preview or a recording, also of a muted one. A file node has no input and
+## records the microphone, also when the project has no node for it.
 func _plan_of(node: Project.GraphNodeData) -> Chain:
 	var chain := _follow(_project, node, "audio")
+	if node.type == FILE:
+		chain.source = MICROPHONE
+		chain.source_id = node.id
 	chain.effects.append(node.id)
 	chain.types.append(node.type)
 	return chain
@@ -598,7 +625,7 @@ func _follow(project: Project, node: Project.GraphNodeData, port: String) -> Cha
 			chain.types.insert(0, node.type)
 			port = "audio"
 			continue
-		if node.type == CHANGER and _changer_passes and not node.muted:
+		if _detours.has(node.type) and _detours[node.type].passes and not node.muted:
 			port = "audio"
 			continue
 		if node.muted:
@@ -663,7 +690,8 @@ func _update() -> void:
 		var is_heard := is_monitoring and listening.is_empty()
 		AudioServer.set_bus_mute(AudioServer.get_bus_index(_ends[VOICE_END].bus), not is_heard)
 	_play_files()
-	_play_changer()
+	for type: String in _detours:
+		_play_detour(type)
 	_hold_microphone()
 
 
@@ -713,11 +741,9 @@ func _open_end(key: String) -> void:
 	end.tick = _keep_awake(end.bus)
 	if key == VOICE_END:
 		_capture = _add_capture(end.bus)
-	elif key == CHANGER_END:
-		_changer_capture = _add_capture(end.bus)
-		_changer_resampler.clear()
-		changer.take_sound()
-		_old_frames = changer.waiting
+	for detour: Detour in _detours.values():
+		if key == detour.end:
+			detour.open(_add_capture(end.bus))
 	_ends[key] = end
 
 
@@ -727,8 +753,9 @@ func _close_end(key: String) -> void:
 	if key == VOICE_END:
 		_capture = null
 		_forget_blocks()
-	elif key == CHANGER_END:
-		_changer_capture = null
+	for detour: Detour in _detours.values():
+		if key == detour.end:
+			detour.close()
 	AudioServer.set_bus_mute(AudioServer.get_bus_index(end.bus), true)
 	end.tick.stop()
 	end.tick.queue_free()
@@ -808,7 +835,7 @@ func _build(
 		var item := Running.new()
 		item.id = id
 		item.type = node.type
-		if node.type in TAPS or node.type == CHANGER:
+		if node.type in TAPS or node.type in [CHANGER, FILE]:
 			item.tap = _add_capture(bus)
 		item.effects = AudioEffects.create(node.type, node.params)
 		for effect in item.effects:
@@ -930,7 +957,7 @@ func _set_loop(node: Project.GraphNodeData) -> void:
 ## Files that play all the time begin with the first end that gets them.
 func _open_files_of_all_time(wanted: Dictionary) -> void:
 	for node: Project.GraphNodeData in _project.nodes.values():
-		if node.type != FILE or node.muted:
+		if node.type != FILE or node.muted or _writers.has(node.id):
 			continue
 		if _files.has(node.id):
 			if _files[node.id].path != str(node.params["file"]):
@@ -991,23 +1018,44 @@ func _look_for_ends_of_files() -> void:
 			file_finished.emit(id)
 
 
-# --- The voice changer
+# --- The detours
 
-func _on_changer_state() -> void:
-	if changer.passes() == _changer_passes:
-		return
-	_changer_passes = changer.passes()
+func _on_passing_changed() -> void:
 	if _project != null:
 		_update()
 
 
-func _changer_slots() -> Array[Slot]:
-	return _slots_of_type(CHANGER)
+## How much later the sound leaves the node than it came in, NAN when it does not work now.
+func _latency_ms(type: String) -> float:
+	var slots := _slots_of_type(type)
+	if not _detours[type].is_working() or slots.is_empty():
+		return NAN
+	return (_detours[type].link.waiting + _stock_size(slots)) / RATE * 1000.0
+
+
+## How much later the sound comes to this end than to the first node, through all detours on its way. Of two
+## ways next to each other the longer one counts.
+func _way_latency_ms(end: End) -> float:
+	var longest := 0.0
+	for type: String in _detours:
+		if end.plan.hears(type):
+			var own := _latency_ms(type)
+			var behind := _way_latency_ms(_ends[_detours[type].end])
+			longest = maxf(longest, behind + (0.0 if is_nan(own) else own))
+	return longest
+
+
+## Whether the end hears the microphone, also through detours.
+func _hears_microphone(end: End) -> bool:
+	return not end.inputs.is_empty() or _detours.keys().any(
+		func(type: String) -> bool:
+			return end.plan.hears(type) and _hears_microphone(_ends[_detours[type].end])
+	)
 
 
 ## Frames that are given to the players and not played yet.
-func _stock_size() -> int:
-	for slot in _changer_slots():
+static func _stock_size(slots: Array[Slot]) -> int:
+	for slot in slots:
 		if not slot.players.is_empty():
 			var player := slot.players[0]
 			var playback: AudioStreamGeneratorPlayback = player.get_stream_playback()
@@ -1016,85 +1064,43 @@ func _stock_size() -> int:
 
 
 ## All players start together and get the same frames, or two ways of the voice would sound like in a pipe.
-func _play_changer() -> void:
-	var slots := _changer_slots()
+func _play_detour(type: String) -> void:
+	var slots := _slots_of_type(type)
 	if slots.is_empty():
-		_stock.clear()
+		_detours[type].forget_players()
 		return
 	if slots.all(func(slot: Slot) -> bool: return not slot.players.is_empty()):
 		return
-	var unplayed := _stock.slice(_stock.size() - mini(_stock_size(), _stock.size()))
+	var unplayed: PackedVector2Array = _detours[type].restart_players(_stock_size(slots))
 	AudioServer.lock()
 	for slot in slots:
 		slot.stop()
 		var generator := AudioStreamGenerator.new()
 		generator.mix_rate = RATE
-		generator.buffer_length = CHANGER_BUFFER_S
+		generator.buffer_length = Detour.BUFFER_S
 		var playback: AudioStreamGeneratorPlayback = _play(generator, slot).get_stream_playback()
 		slot.players[0].set_meta("capacity", playback.get_frames_available())
 		playback.push_buffer(unplayed)
 	AudioServer.unlock()
-	_extra_stock = 0
-	_forget_least_stock()
 
 
-func _run_changer(delta: float) -> void:
-	if _changer_capture != null:
-		var dry := _changer_capture.get_buffer(_changer_capture.get_frames_available())
-		changer.send_sound(_changer_resampler.convert(dry, AudioServer.get_mix_rate()))
-	var frames := changer.take_sound()
-	if _old_frames > 0:
-		var count := mini(_old_frames, frames.size())
-		_old_frames = mini(_old_frames - count, changer.waiting)
-		frames = frames.slice(count)
-	var slots := _changer_slots()
-	if slots.is_empty():
-		return
-	var stock := _stock_size()
-	_least_stock = minf(_least_stock, stock)
-	_stock_window_s += delta
-	if _stock_window_s >= STOCK_WINDOW_S:
-		_extra_stock = int(_least_stock - STOCK_S * RATE) if _least_stock > BIG_STOCK_S * RATE else 0
-		_forget_least_stock()
+func _run_detour(type: String, delta: float) -> void:
+	var detour: Detour = _detours[type]
+	detour.send()
+	var frames := detour.take()
+	var slots := _slots_of_type(type)
+	if not slots.is_empty():
+		_give_to_players(slots, detour.portion(frames, _stock_size(slots), delta))
+
+
+static func _give_to_players(slots: Array[Slot], frames: PackedVector2Array) -> void:
 	if frames.is_empty():
 		return
-	if stock > HUGE_STOCK_S * RATE:
-		_extra_stock = stock - int(STOCK_S * RATE)
-	if stock == 0:
-		var silence := PackedVector2Array()
-		silence.resize(int(STOCK_S * RATE))
-		_give_to_players(slots, silence)
-	elif _extra_stock > 0:
-		var count := mini(_extra_stock, frames.size())
-		if _is_pause(frames, count) or stock > 2.0 * HUGE_STOCK_S * RATE:
-			frames = frames.slice(count)
-			_extra_stock -= count
-			_forget_least_stock()
-	_give_to_players(slots, frames)
-
-
-func _forget_least_stock() -> void:
-	_least_stock = INF
-	_stock_window_s = 0.0
-
-
-static func _is_pause(frames: PackedVector2Array, count: int) -> bool:
-	for i in count:
-		if absf(frames[i].x) > PAUSE_LEVEL:
-			return false
-	return true
-
-
-func _give_to_players(slots: Array[Slot], frames: PackedVector2Array) -> void:
 	AudioServer.lock()
 	for slot in slots:
 		var playback: AudioStreamGeneratorPlayback = slot.players[0].get_stream_playback()
 		playback.push_buffer(frames.slice(0, playback.get_frames_available()))
 	AudioServer.unlock()
-	_stock.append_array(frames)
-	var most := int(CHANGER_BUFFER_S * RATE)
-	if _stock.size() > 2 * most:
-		_stock = _stock.slice(_stock.size() - most)
 
 
 # --- Recordings, waveforms and levels
@@ -1133,8 +1139,9 @@ func _note_levels() -> void:
 		for item in end.running:
 			if item.type == PREVIEW and _places.has(item.id):
 				_note_db(item.id, linear_to_db(_places[item.id].take_peak()))
-	if _is_playing_input:
-		_note_level(_project.find_type(MICROPHONE).id, _used_input())
+	var source := _project.find_type(MICROPHONE) if _is_playing_input else null
+	if source != null:  # a file node records without it
+		_note_level(source.id, _used_input())
 
 
 func _note_level(id: String, bus: String) -> void:
@@ -1290,12 +1297,8 @@ func _read() -> void:
 		return
 	_pending.append_array(_resampler.convert(frames, AudioServer.get_mix_rate()))
 	var heard := Protocol.now_us() - roundi(_pending.size() / RATE * 1e6)
-	var is_microphone: bool = not _ends[VOICE_END].inputs.is_empty()
-	if _ends[VOICE_END].plan.hears(CHANGER):
-		is_microphone = is_microphone or not _ends[CHANGER_END].inputs.is_empty()
-		var latency := changer_latency_ms()
-		heard -= roundi(latency * 1e3) if not is_nan(latency) else 0
-	if is_microphone:
+	heard -= roundi(_way_latency_ms(_ends[VOICE_END]) * 1e3)
+	if _hears_microphone(_ends[VOICE_END]):
 		heard -= MICROPHONE_LAG_US + roundi(_late_s * 1e6)
 	if _next_us == 0 or absi(heard - _next_us) > CLOCK_JUMP_US:
 		_next_us = heard

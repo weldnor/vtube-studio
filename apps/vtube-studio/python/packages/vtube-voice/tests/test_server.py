@@ -29,6 +29,9 @@ class FakeEngine:
             raise ValueError("unknown model 'wrong'")
         self.calls.append(("configure", model, sample))
 
+    def set_strength(self, value: object) -> None:
+        self.calls.append(("strength", value))
+
     def agree(self, model: object) -> None:
         self.calls.append(("agree", model))
 
@@ -71,6 +74,7 @@ def test_a_connection() -> None:
                 assert control() == {"type": "error", "message": "unknown model 'wrong'"}
                 for message in (
                     {"type": "configure", "model": "auto", "sample": "a.wav"},
+                    {"type": "strength", "value": 0.7},
                     {"type": "download", "model": "openvoice"},
                     {"type": "retry"},
                     {"type": "try", "file": "a", "result": "b"},
@@ -90,6 +94,7 @@ def test_a_connection() -> None:
             assert engines[-1].is_closed.wait(5)
         assert engines[0].calls == [
             ("configure", "auto", "a.wav"),
+            ("strength", 0.7),
             ("agree", "openvoice"),
             ("retry",),
             ("try", "a", "b"),
@@ -98,6 +103,50 @@ def test_a_connection() -> None:
         server.close()
         thread.join(timeout=5)
     assert not thread.is_alive()
+
+
+def test_the_role_of_noise_removal() -> None:
+    class FakeNoiseEngine(FakeEngine):
+        def configure(self) -> None:  # type: ignore[override]
+            self.calls.append(("configure",))
+
+        def set_amount(self, value: object) -> None:
+            self.calls.append(("amount", value))
+
+    engines: list[FakeNoiseEngine] = []
+
+    def make(tell: Any, give: Any) -> Any:
+        engines.append(FakeNoiseEngine(tell, give))
+        return engines[-1]
+
+    server = Server(0, make, "noise")
+    thread = threading.Thread(target=server.run)
+    thread.start()
+    try:
+        with (
+            socket.create_connection(("127.0.0.1", server.port), timeout=5) as client,
+            client.makefile("rb") as stream,
+        ):
+            hello = unpack_control(read_packet(stream.read)[1])
+            assert hello == {"type": "hello", "role": "noise"}
+            for message in (
+                {"type": "amount", "value": 0.7},
+                {"type": "configure"},
+                {"type": "download", "model": "dpdfnet"},
+                {"type": "retry"},
+                {"type": "strength", "value": 0.1},  # not for this role
+            ):
+                client.sendall(pack_control(message))
+        assert engines[0].is_closed.wait(5)
+        assert engines[0].calls == [
+            ("amount", 0.7),
+            ("configure",),
+            ("agree", "dpdfnet"),
+            ("retry",),
+        ]
+    finally:
+        server.close()
+        thread.join(timeout=5)
 
 
 def test_the_package_does_not_import_the_runtime() -> None:

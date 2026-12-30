@@ -106,6 +106,7 @@ class OpenVoice:
 class OpenVoiceConversion:
     def __init__(self, model: OpenVoice) -> None:
         self._model = model
+        self.strength = 1.0
         self._voice: Numbers | None = None
         self._user: Numbers | None = None
         self._learnt = 0  # how many of LEARN_S are done
@@ -148,7 +149,9 @@ class OpenVoiceConversion:
     def _step(self, frames: Samples) -> Samples:
         if self._user is None or self._voice is None:
             return np.zeros(NEW * HOP, np.float32)
-        result = self._model.run(frames, self._user, self._voice)
+        # Far from the voice of the user the model may lose the words.
+        voice = self._user + (self._voice - self._user) * np.float32(self.strength)
+        result = self._model.run(frames, self._user, voice)
         result = result[PAST * HOP : (PAST + NEW + FADE) * HOP].copy()
         up = np.linspace(0, 1, FADE * HOP, dtype=np.float32)
         result[: FADE * HOP] *= up

@@ -19,3 +19,4 @@
 - [x] 2.12 Linux and macOS: measure MeanVC2 on the processor, and CUDA and CoreML for OpenVoice V2. What is not measured is not offered. Check: the numbers or the decision are in design.md.
 - [x] 2.13 Docs: how to make a sample, consent, sizes, the delay and the limits. Check: review of `docs/voice.md`.
 - [x] 2.14 The export names the samples of voices. Check: tests of a project with a sample and with a "Sound file" that is only played.
+- [x] 2.15 Silent pauses and an even loudness around the models. Check: tests that pauses are silent and words are whole; the measurement with OpenVoice V2 is in design.md.

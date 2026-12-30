@@ -8,6 +8,7 @@ extends Control
 ## --mcp-port= lets the MCP server edit the open project, without it no port is opened,
 ## --hotkeys-port= and --hotkeys-request= lead to the global keys, see `HotkeysLink`,
 ## --voice-port= and --voice-request= lead to the voice changer, see `VoiceLink`,
+## --noise-port= and --noise-request= lead to the noise removal, see `DenoiseLink`,
 ## --settings=<file> is the settings file of the application, shared with the launcher,
 ## --app-version= is the version with the commit, see `app_version`.
 
@@ -57,6 +58,8 @@ func _start() -> void:
 		editor.live_show.use_hotkeys(int(options["hotkeys-port"]), options["hotkeys-request"])
 	if options.has("voice-port") and options.has("voice-request"):
 		editor.live_show.use_voice(int(options["voice-port"]), options["voice-request"])
+	if options.has("noise-port") and options.has("noise-request"):
+		editor.live_show.use_noise(int(options["noise-port"]), options["noise-request"])
 	running["mcp"] = options.has("mcp-port")
 	if options.has("mcp-port"):
 		running["mcp_port"] = int(options["mcp-port"])

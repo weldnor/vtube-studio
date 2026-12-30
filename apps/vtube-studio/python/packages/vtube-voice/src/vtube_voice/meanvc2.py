@@ -78,6 +78,7 @@ class MeanVC2:
 
 class MeanVC2Conversion:
     is_learning = False  # it does not need to know the voice of the user
+    strength = 1.0  # and so there is nothing between the two voices
 
     def __init__(self, model: MeanVC2) -> None:
         self._model = model

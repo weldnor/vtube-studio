@@ -1,1 +1,1 @@
-"""Voice changer of vtube-studio."""
+"""Voice changer and noise removal of vtube-studio."""

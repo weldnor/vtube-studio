@@ -1,5 +1,6 @@
 import json
 import logging
+import socket
 import sys
 import threading
 import time
@@ -7,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from vtube_launcher import __main__ as launcher
-from vtube_launcher import settings
+from vtube_launcher import bundle, settings
 from vtube_launcher.processes import MAX_CRASHES, Child, OnDemand, stop_all
 from vtube_launcher.version import app_version
 
@@ -145,6 +146,50 @@ def test_mcp_is_on_by_default(
     commands = run_launcher(monkeypatch, arguments)
     assert option(commands["godot"], "--mcp-port") == expected
     assert option(commands["godot"], "--app-version") == [f"--app-version={app_version()}"]
+
+
+def test_helpers_get_their_ports_and_requests(monkeypatch: pytest.MonkeyPatch) -> None:
+    commands = run_launcher(monkeypatch, [])
+    ports, requests = set(), set()
+    for name in ("hotkeys", "voice", "noise"):
+        [port] = option(commands["godot"], f"--{name}-port=")
+        [request] = option(commands["godot"], f"--{name}-request=")
+        assert commands[name][-2:] == ["--port", port.split("=")[1]]
+        ports.add(port.split("=")[1])
+        requests.add(request.split("=")[1])
+    assert len(ports) == len(requests) == 3
+    assert commands["voice"][-4:-2] == ["--role", "voice"]
+    assert commands["noise"][-4:-2] == ["--role", "noise"]
+
+
+def test_the_noise_process_runs_only_while_it_is_requested(tmp_path: Path) -> None:
+    request = tmp_path / "wanted"
+    command = [*bundle.python_command("vtube_voice"), "--role", "noise"]
+    extra = OnDemand(Child("noise", [*command, "--port", str(launcher.free_port())]), request)
+    port = int(extra.child.command[-1])
+    extra.update()
+    assert extra.child.process is None
+    request.touch()
+    try:
+        extra.update()
+        deadline = time.monotonic() + 20
+        while True:
+            try:
+                client = socket.create_connection(("127.0.0.1", port), timeout=1)
+                break
+            except OSError:
+                assert extra.child.poll() is None and time.monotonic() < deadline
+                time.sleep(0.05)
+        with client:
+            client.settimeout(5)
+            assert b'"noise"' in client.recv(1000)
+        process = extra.child.process
+        request.unlink()
+        extra.update()
+        assert process is not None and process.poll() is not None
+        assert extra.child.process is None
+    finally:
+        stop_all([extra.child])
 
 
 def write_settings(folder: Path, data: object) -> None:

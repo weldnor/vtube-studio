@@ -81,7 +81,7 @@ func begin(project: Project = changed_voice()) -> void:
 	runner.changer = link
 	check_eq(runner.apply(project), "", "applied")
 	link.use("auto", "C:/voice.wav")
-	check(await until(func() -> bool: return not process.controls.is_empty()), "the process is told")
+	check(await until(func() -> bool: return process.controls.size() >= 2), "the process is told")
 
 
 func end() -> void:
@@ -119,7 +119,7 @@ static func loudest(frames: PackedVector2Array) -> float:
 func test_the_voice_is_changed() -> void:
 	await begin()
 	check(FileAccess.file_exists(request), "the launcher is asked for the process")
-	check_eq(process.controls[0], {"type": "configure", "model": "auto", "sample": "C:/voice.wav"}, "settings")
+	check_eq(process.controls[1], {"type": "configure", "model": "auto", "sample": "C:/voice.wav"}, "settings")
 	await to_state("working")
 	check(process.sound.is_empty(), "no output, so the voice goes nowhere")
 	runner.set_running(true, false)
@@ -133,6 +133,24 @@ func test_the_voice_is_changed() -> void:
 	stop()
 	link.use_nothing()
 	link.stop()
+
+
+func test_strength_goes_to_the_process() -> void:
+	await begin()
+	var strengths := func() -> Array:
+		return process.controls.filter(
+			func(it: Dictionary) -> bool: return it["type"] == "strength"
+		).map(func(it: Dictionary) -> float: return it["value"])
+	check_eq(strengths.call(), [1.0], "at the beginning")
+	var count := process.controls.size()
+	link.use("auto", "C:/voice.wav", 0.7)
+	check(await until(func() -> bool: return strengths.call() == [1.0, 0.7]), "changed")
+	link.use("auto", "C:/voice.wav", 0.7)
+	for i in 20:
+		await tree.process_frame
+		poll()
+	check_eq(process.controls.size(), count + 1, "once, and nothing is loaded again")
+	end()
 
 
 func test_nobody_hears_the_real_voice_by_accident() -> void:
@@ -225,7 +243,7 @@ func test_latency() -> void:
 	# A stall makes the stock bigger, and a pause of the speech brings it back.
 	var silence := PackedVector2Array()
 	silence.resize(int(0.6 * RATE))
-	runner._give_to_players(runner._changer_slots(), silence)
+	runner._give_to_players(runner._slots_of_type("AudioVoice"), silence)
 	process.is_silent = true
 	check(runner.changer_latency_ms() > latency + 400.0, "late")
 	check(

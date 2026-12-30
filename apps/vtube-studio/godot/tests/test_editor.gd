@@ -1116,6 +1116,9 @@ class FakeRunner:
 	func changer_latency_ms() -> float:
 		return 291.0
 
+	func noise_latency_ms() -> float:
+		return 134.0
+
 	func levels() -> Dictionary:
 		return loud
 
@@ -1240,6 +1243,58 @@ func test_voice_changer_node() -> void:
 	close_sounds()
 
 
+## Remembers what it was told.
+class NoiseProcess:
+	extends DenoiseLink
+	var log: Array = []
+
+	func to(new_state: String, more := {}) -> void:
+		_set_state(new_state, {"model": "dpdfnet", "title": "DPDFNet"}.merged(more, true))
+
+	func agree() -> void:
+		log.append("agree")
+
+	func retry() -> void:
+		log.append("retry")
+
+
+func test_noise_removal_node() -> void:
+	await open_voice()
+	var noise := NoiseProcess.new()
+	sounds.noise = noise
+	var id := model.add_node("AudioDenoise", Vector2(900, 1100))
+	await frames()
+	var panel: DenoisePanel = view.views[id].process_panel
+	var show := func(state: String, more := {}) -> String:
+		noise.to(state, more)
+		await frames()
+		return panel.status.text + "\n" + (panel.details.text if panel.details.visible else "")
+	var text: String = await show.call("starting")
+	check("Getting ready" in text and DenoisePanel.NOT_REMOVED in text, text)
+	text = await show.call("consent", {"bytes": 35_605_267})
+	check("DPDFNet has to be downloaded" in text and DenoisePanel.NOT_REMOVED in text, text)
+	check_eq(panel.button.text, "Download 36 MB", "with the runtime")
+	await press(panel.button)
+	await show.call("consent", {"bytes": 10_493_337})
+	check_eq(panel.button.text, "Download 11 MB", "the runtime is here")
+	text = await show.call("downloading", {"bytes": 10_000_000, "done": 5_000_000})
+	check("5 of 10 MB" in text and DenoisePanel.NOT_REMOVED in text, text)
+	check(panel.progress.visible and is_equal_approx(panel.progress.value, 0.5), "progress")
+	check(not panel.button.visible, "nothing to press")
+	text = await show.call("loading")
+	check("Getting ready" in text and DenoisePanel.NOT_REMOVED in text, text)
+	text = await show.call("failed", {"message": "This computer is too slow for DPDFNet."})
+	check("too slow" in text and DenoisePanel.NOT_REMOVED in text, text)
+	await press(panel.button)
+	check_eq(noise.log, ["agree", "retry"], "the buttons")
+	check_eq(voice_process.log, [], "not those of the voice changer")
+	text = await show.call("working")
+	check("DPDFNet works, 130 ms late" in text and not DenoisePanel.NOT_REMOVED in text, text)
+	check(not panel.button.visible and not panel.progress.visible, "nothing to do")
+	check_eq(await show.call("off"), SoundPanel.MUTED + "\n", "muted")
+	close_sounds()
+
+
 func test_trying_a_voice() -> void:
 	var panel := await open_voice()
 	voice_process.to("working")
@@ -1321,6 +1376,43 @@ func test_sound_file_node() -> void:
 		await until(func() -> bool: return SoundNodes.DAMAGED in view.views[empty].error_text()),
 		"a damaged file: " + view.views[empty].error_text()
 	)
+	close_sounds()
+
+
+func test_recording_into_a_sound_file_node() -> void:
+	await open_sounds()
+	var saved := []
+	sounds.recorded.connect(func(path: String) -> void: saved.append(path))
+	var id := model.add_node("AudioFile", Vector2(0, 1200))
+	await frames()
+	var panel := panel_of(id)
+	check(panel.button.disabled and not panel.record.disabled, "an empty node can record")
+	var count := model.node_ids().size()
+	await press(panel.record)
+	check_eq(panel.record.text, "Stop 0:05", "the time")
+	check_eq(panel.button.tooltip_text, SoundPanel.RECORDING, "no playing meanwhile")
+	await press(panel.record)
+	check(await until(func() -> bool: return not model.files.is_busy()), "copied")
+	await frames()
+	check_eq(saved.size(), 1, "one recording")
+	check_eq(model.param(id, "file"), "assets/" + saved[0].get_file(), "it is the file of the node")
+	check_eq(model.node_ids().size(), count, "no other node")
+	check(not panel.button.disabled, "it can be played")
+	model.undo()
+	check_eq(model.param(id, "file"), "", "one step of the history")
+
+	runner.is_silent = true
+	await press(panel_of("file").record)
+	await press(panel_of("file").record)
+	check_eq(view.views["file"].error_text(), SoundNodes.NOTHING_HEARD, "silence")
+	check_eq(model.param("file", "file"), "assets/bell.wav", "the old file stays")
+	runner.is_silent = false
+	await press(panel_of("file").record)
+	model.remove_nodes(["file"])
+	await frames()
+	check(runner.recording.is_empty() and saved.size() == 2, "a deleted node saves and stops")
+	model.undo()
+	check_eq(model.param("file", "file"), "assets/bell.wav", "and keeps its file")
 	close_sounds()
 
 

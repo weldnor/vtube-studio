@@ -114,7 +114,8 @@ func test_all_effect_nodes_are_handled() -> void:
 		var spec: Dictionary = NodeRegistry.TYPES[type]
 		var is_effect: bool = spec["inputs"].has("audio") and spec["outputs"].has("audio")
 		is_effect = is_effect and type not in AudioGraphRunner.TAPS  # they only look at the sound
-		is_effect = is_effect and type != AudioGraphRunner.CHANGER  # another process does it
+		# Another process does it.
+		is_effect = is_effect and type not in [AudioGraphRunner.CHANGER, AudioGraphRunner.DENOISER]
 		check_eq(AudioEffects.handles(type), is_effect, type)
 	check_eq(AudioEffects.create("AudioMix", {}).size(), 0, "not an effect")
 

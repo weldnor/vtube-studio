@@ -233,7 +233,9 @@ func _audio_nodes() -> Dictionary:
 	var result := {}
 	var queue: Array[GraphNodeData] = []
 	for node: GraphNodeData in nodes.values():
-		if node.type in ["AudioOutput", "AudioPreview", "AudioRecorder", "AudioVoice"]:
+		if node.type in [
+			"AudioOutput", "AudioPreview", "AudioRecorder", "AudioVoice", "AudioDenoise"
+		]:
 			queue.append(node)
 	while not queue.is_empty():
 		var node: GraphNodeData = queue.pop_back()

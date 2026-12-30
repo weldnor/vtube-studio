@@ -28,10 +28,11 @@ Sound has its own kind of port. It links only to other sound ports, not to pictu
 | Node | What it does |
 |---|---|
 | "Microphone" | your voice as it is |
-| "Sound file" | plays a WAV, OGG or MP3 file by the button on the node or all the time. Drop a file on the "Pipeline" tab to make this node |
+| "Sound file" | plays a WAV, OGG or MP3 file by the button on the node or all the time. Drop a file on the "Pipeline" tab to make this node, or press "Record" on it to record your microphone |
 | "Sounds" | the sounds that events and scripts play, and the ["Sound" objects](scenes.md#sounds) of the scenes |
 | "Mix" | adds up to four sounds, each with its own volume |
 | "Noise gate" | makes the pauses silent. It learns the noise of the room by itself; "Over noise" is how much louder the voice must be |
+| "Noise removal" | takes keys, a mouse, knocks and other noise out of your voice, also under the words, see [Noise](#noise) |
 | "Equalizer" | makes six bands louder or quieter, from 32 Hz to 10 kHz |
 | "Low-pass filter" | removes everything above a frequency: a muffled voice |
 | "High-pass filter" | removes everything below a frequency: rumble and knocks on the table |
@@ -49,16 +50,57 @@ Sound has its own kind of port. It links only to other sound ports, not to pictu
 | "Sound recording" | writes the sound of this place to a WAV file |
 | "Voice output" | what the virtual microphone gets. A project has one |
 
-A good order for a clean voice is "High-pass filter", "Noise gate", "Equalizer", "Compressor", "Limiter".
+A good order for a clean voice is "Noise removal", "Equalizer", "Compressor", "Limiter". Without a download and a delay it is
+"High-pass filter", "Noise gate", "Equalizer", "Compressor", "Limiter".
 
 "Pitch shift" needs time to work: "Best sound" adds about 43 ms, "Low latency" about 21 ms.
 
 The mouth of a [character](avatars.md#mouth-driven-by-voice) always follows the voice from the microphone, before the effects.
 
+## Noise
+
+"Noise removal" keeps your speech and takes other sounds away: a keyboard, a mouse, knocks on the table, dishes, a fan. It does it in
+the pauses and under the words, with and without "Voice changer". A neural model does it on the processor of your computer, and your
+voice is not sent anywhere.
+
+1. Add "Noise removal" from the "Sound" group and link it right after "Microphone". A project has one such node.
+2. Press "Download". The node shows the size before: 36 MB on Windows and 28 MB on Linux, or 11 MB if "Voice changer" has downloaded its
+   runtime already.
+3. If your voice sounds unnatural, lower "Amount": at 1 only what the model takes for speech is left, at 0 nothing is removed.
+
+While the node cannot work, your voice goes through with its noise, and the node says "The noise is not removed" and why.
+
+### "Noise removal" or "Noise gate"
+
+| | "Noise removal" | "Noise gate" |
+|---|---|---|
+| Noise in the pauses | removed | removed if it is quieter than the voice |
+| Noise under the words | removed | stays |
+| Download | 28–36 MB | nothing |
+| Makes the voice later | by about 0.1 s | no |
+| Needs | a third of one processor core | almost nothing |
+
+Use one of them: before "Noise removal" a gate is not needed, and after it a gate does nothing, as after "Voice changer".
+
+### What it is not for
+
+- **Echo of a room** stays. Speak closer to the microphone.
+- **Singing, laughter and instruments** may be removed: the model knows only speech.
+- **Other people** who speak in the room are heard, and a cough gets only quieter.
+
+### With "Voice changer"
+
+Put "Noise removal" before "Voice changer": otherwise a knock in a pause turns into a sound of a voice. "Try it" uses the voice without the
+noise too. With OpenVoice V2 the voice is about half a second late, and "Set video delay" on the "Voice changer" node counts both nodes.
+With "Noise removal" alone, set "Video delay" in the "Outputs" list yourself if the lips are late, see [Voice and lips](#voice-and-lips).
+
+The node works on Windows and Linux (x86_64), on macOS not yet. The model is [DPDFNet](https://huggingface.co/Ceva-IP/DPDFNet) under Apache-2.0; the application downloads it from
+its page and does not contain it. To free the space, delete the folder `dpdfnet` next to the [files of the voice changer](#models).
+
 ## Set up effects without repeating yourself
 
-1. Put "Sound recording" right after "Microphone", press "Record", say a phrase and stop.
-2. Press "Use as a Sound file": a "Sound file" node with your phrase appears. Turn on "Loop" and link it to the effects instead of the microphone.
+1. Add "Sound file", press "Record" on it, say a phrase and stop. The node now has your phrase, without effects.
+2. Turn on "Loop" and link the node to the effects instead of the microphone.
 3. Put "Sound preview" after an effect and press "Listen". Only you hear it, and the outputs do not have to be on.
 4. When the voice is right, link the microphone back.
 
@@ -80,9 +122,22 @@ recording is sent anywhere. **Use the voice of another person only with their co
 - One person who speaks alone, without music, noise and echo, in WAV, OGG or MP3.
 - 10–30 seconds of speech. Pauses do not count. Less than 5 seconds is refused, and only the first 30 are used.
 - A clean recording matters more than a long one.
-- To record a voice in the application, link "Microphone" to "Sound recording", record, and press "Use as a Sound file".
+- To record a voice in the application, press "Record" on the "Sound file" node that is linked to "sample".
 
 Exporting a project puts the recording into the archive, and the export window says so: whoever gets the project can speak with this voice.
+
+### When words get lost
+
+"Strength" on the node sets how far the voice goes from yours to the one of the sample. At 1 the voice is closest to the sample. If the
+others do not understand your words, try 0.5–0.7: the words are clearer, and the voice is more like your own. It works only with
+OpenVoice V2. Check the level of the microphone too: it should not be very quiet, and you should speak close to it. If something knocks or
+clicks while you speak, add ["Noise removal"](#noise) before the node.
+
+### Pauses and loudness
+
+"Voice changer" evens out the loudness of your voice for the model and makes the pauses silent by itself: a model turns the faint noise
+of a room into a buzz. It does not make the voice later. A "Noise gate" and a "Compressor" before the node are not needed; if you want a
+"Compressor", put it after the node. One between the gate and the node makes the noise that the gate leaves louder again.
 
 ### Models
 
@@ -146,7 +201,7 @@ The sound nodes open the microphone only while you have turned on something that
 
 - **"Virtual microphone"** in the "Outputs" list gives the sound to other programs;
 - **"Monitor"** and **"Listen"** play it to your speakers or headphones;
-- **"Record"** on a "Sound recording" node and **"Record the sound"** of a video save it to a file on this computer.
+- **"Record"** on a "Sound recording" or a "Sound file" node and **"Record the sound"** of a video save it to a file on this computer.
 
 - **"Try it"** on a "Voice changer" node records a phrase, plays it to you and deletes it.
 

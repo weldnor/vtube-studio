@@ -3,11 +3,21 @@ import io
 import threading
 import zipfile
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from vtube_voice.files import MEANVC2, OPENVOICE, RUNTIMES, DownloadError, File, Stopped, Store
+from vtube_voice.files import (
+    DPDFNET,
+    MEANVC2,
+    OPENVOICE,
+    RUNTIMES,
+    DownloadError,
+    File,
+    Stopped,
+    Store,
+)
 
 DATA = bytes(range(256)) * 4096  # 1 MB
 
@@ -119,8 +129,55 @@ def test_a_wheel_is_unpacked(web: Web, tmp_path: Path) -> None:
     assert store.missing([wanted]) == []
 
 
+def a_wheel() -> bytes:
+    memory = io.BytesIO()
+    with zipfile.ZipFile(memory, "w") as archive:
+        archive.writestr("package/__init__.py", "answer = 42")
+        archive.writestr("package/data", DATA)
+    return memory.getvalue()
+
+
+@pytest.mark.parametrize("path", ["runtime/package-1.0-py3-none-any.whl", "some/model.onnx"])
+def test_two_processes_download_the_same_file(web: Web, tmp_path: Path, path: str) -> None:
+    web.data = a_wheel()
+    wanted = file(web, web.data, path)
+    both_are_downloading = threading.Barrier(2, timeout=5)
+
+    def work(role: str) -> None:
+        is_first = True
+
+        def progress(_done: int) -> None:
+            nonlocal is_first
+            if is_first:
+                is_first = False
+                both_are_downloading.wait()
+
+        Store(tmp_path, role).fetch([wanted], progress, lambda: False)
+
+    with ThreadPoolExecutor() as threads:
+        list(threads.map(work, ("", "noise")))
+    store = Store(tmp_path)
+    assert store.missing([wanted]) == []
+    if wanted.is_wheel:
+        assert (store.path(wanted) / "package" / "data").read_bytes() == DATA
+    else:
+        assert store.path(wanted).read_bytes() == web.data
+    assert [item.name for item in store.path(wanted).parent.iterdir()] == [store.path(wanted).name]
+
+
+def test_a_file_that_appeared_meanwhile_is_taken(web: Web, tmp_path: Path) -> None:
+    first, second = file(web, path="a/first.onnx"), file(web, path="a/second.onnx")
+    store = Store(tmp_path, "noise")
+
+    def progress(_done: int) -> None:
+        store.path(second).write_bytes(DATA)
+
+    store.fetch([first, second], progress, lambda: False)
+    assert len(web.ranges) == 1
+
+
 def test_every_file_is_pinned() -> None:
-    for wanted in (*RUNTIMES.values(), *OPENVOICE, *MEANVC2):
+    for wanted in (*RUNTIMES.values(), *OPENVOICE, *MEANVC2, DPDFNET):
         assert wanted.url.startswith("https://")
         assert "/main/" not in wanted.url
         assert len(wanted.sha256) == 64

@@ -23,6 +23,8 @@ class FakeConversion:
     def __init__(self, model: "FakeModel") -> None:
         self.model = model
         self.voice: Any = None
+        self.strength = 1.0
+        model.opened.append(self)
         self.is_learning = model.learns
         self.rest: Samples = np.zeros(0, np.float32)
 
@@ -53,6 +55,7 @@ class FakeModel:
         self.slowness = 0.0
         self.learns = False
         self.described: list[int] = []
+        self.opened: list[FakeConversion] = []
 
     def time_step(self) -> float:
         return self.load * self.step_s
@@ -368,11 +371,26 @@ def test_a_phrase_is_converted_alone(
     setup.until(lambda: setup.messages[-1]["type"] == "converted")
     assert setup.messages[-1]["error"] == ""
     before, after = read(phrase, RATE), read(result, RATE)
-    assert np.abs(before + after).max() < 0.001
+    word = slice(RATE // 10, RATE * 9 // 10)
+    volume = -after[word] @ before[word] / (before[word] @ before[word])
+    assert np.abs(volume * before + after)[word].max() < 0.001
     assert setup.sound == [], "nothing goes to the stream"
     silence = write_wav(tmp_path / "silence.wav", np.zeros(RATE, np.float32), RATE)
     engine.try_phrase(str(silence), str(result))
     setup.until(lambda: "No speech" in setup.messages[-1].get("error", ""))
+
+
+def test_strength_changes_without_loading(setup: Setup, sample: str) -> None:
+    engine = ready(setup, sample)
+    assert setup.gpu
+    engine.set_strength(0.7)
+    engine.write(np.ones(1000, np.float32))
+    setup.heard(1000)
+    assert [conversion.strength for conversion in setup.gpu.opened] == [0.7]
+    assert setup.loaded == [GPU_MODEL]
+    for wrong in (-0.1, 1.1, "1", None, True, float("nan")):
+        with pytest.raises(ValueError, match="strength"):
+            engine.set_strength(wrong)
 
 
 def test_wrong_settings(setup: Setup) -> None:

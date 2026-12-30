@@ -26,6 +26,8 @@ var runner: Object
 var update := Callable()
 ## Changes the voice, and `is_sending` tells whether an output gets the sound now.
 var voice := VoiceLink.new()
+## Removes the noise.
+var noise := DenoiseLink.new()
 var is_sending := func() -> bool: return false
 ## Gives the video delay that fits the voice, or 0, see `Session.advised_video_delay`.
 var advised_delay := func() -> float: return 0.0
@@ -76,9 +78,12 @@ func _init(graph: GraphView, model: ProjectModel) -> void:
 
 ## Call it before the others that use these signals: they stop the runner, and a recording must be
 ## closed before that.
-func start(new_runner: Object, new_voice := VoiceLink.new()) -> void:
+func start(
+	new_runner: Object, new_voice := VoiceLink.new(), new_noise := DenoiseLink.new()
+) -> void:
 	runner = new_runner
 	voice = new_voice
+	noise = new_noise
 	runner.connect("recording_failed", _on_recording_failed)
 	_model.opened.connect(forget)
 	_model.graph_changed.connect(_follow_graph)
@@ -150,10 +155,12 @@ func act(id: String, action: SoundPanel.Action) -> void:
 			if is_on and id not in runner.get("listening"):
 				_graph.set_sound_error(id, CANNOT_LISTEN)
 		SoundPanel.Action.RECORD:
-			if _recording.has(id):
-				_stop_recording(id)
-			else:
+			if not _recording.has(id):
 				_start_recording(id)
+			elif _model.node_type(id) == "AudioFile":
+				_use_recording(id, _stop_recording(id))
+			else:
+				_stop_recording(id)
 		SoundPanel.Action.PLAY_TAKE:
 			if _played_take == id:
 				_stop_take()
@@ -171,11 +178,16 @@ func act(id: String, action: SoundPanel.Action) -> void:
 			else:
 				_stop_try()
 		SoundPanel.Action.DOWNLOAD:
-			voice.agree()
+			_link_of(id).agree()
 		SoundPanel.Action.RETRY:
-			voice.retry()
+			_link_of(id).retry()
 		SoundPanel.Action.SET_DELAY:
 			video_delay_requested.emit(advised_delay.call())
+
+
+## Of a node with a process.
+func _link_of(id: String) -> ProcessLink:
+	return noise if _model.node_type(id) == "AudioDenoise" else voice
 
 
 ## Makes a "Sound file" node for each file at the point of the canvas. A single file that comes on such a
@@ -228,6 +240,15 @@ func _use_take(id: String) -> void:
 	_bring([_takes[id]], "", place)
 
 
+## The recording of a "Sound file" becomes its file. If the node is deleted while the file is copied, a new
+## one gets it.
+func _use_recording(id: String, path: String) -> void:
+	if path == "":
+		return
+	var at: Vector2 = _graph.views[id].position_offset
+	_bring([path], id, func() -> Vector2: return at)
+
+
 func _free_place_below(id: String) -> Vector2:
 	var source: NodeView = _graph.views[id]
 	# As large as the node that will be there.
@@ -259,18 +280,22 @@ func _start_recording(id: String) -> void:
 	if error != "":
 		_graph.set_sound_error(id, error)
 		return
+	_started.erase(id)  # a file node does not play while it records
 	_given[path] = true
 	_recording[id] = path
 
 
-func _stop_recording(id: String) -> void:
+## Returns the path of the file, or an empty string when nothing was heard.
+func _stop_recording(id: String) -> String:
 	_recording.erase(id)
 	var path: String = runner.call("stop_recording", id)
 	if path == "":
 		_graph.set_sound_error(id, NOTHING_HEARD)
-		return
-	_takes[id] = path
+		return ""
+	if _model.node_type(id) == "AudioRecorder":
+		_takes[id] = path
 	recorded.emit(path)
+	return path
 
 
 func _on_recording_failed(id: String, error: String) -> void:
@@ -350,7 +375,7 @@ static func _result_of(phrase: String) -> String:
 
 
 func _show_changer(id: String, panel: VoicePanel) -> void:
-	panel.show_voice(voice.state, voice.about, runner.call("changer_latency_ms"))
+	panel.show_state(voice.state, voice.about, runner.call("changer_latency_ms"))
 	panel.show_delay(advised_delay.call() if voice.state == VoiceLink.WORKING else 0.0)
 	var is_recording := _tried != "" and _phrase != "" and not _is_converting
 	var seconds: float = runner.call("recorded_s", id) if is_recording else 0.0
@@ -417,7 +442,7 @@ func _follow_graph() -> void:
 		if is_over.call(id, "AudioPreview"):
 			runner.call("set_listening", id, false)
 	for id: String in _recording.keys():
-		if is_over.call(id, "AudioRecorder"):
+		if is_over.call(id, "AudioRecorder") and is_over.call(id, "AudioFile"):
 			_stop_recording(id)
 	if _played_take != "" and is_over.call(_played_take, "AudioRecorder"):
 		_stop_take()
@@ -493,6 +518,9 @@ func _process(_delta: float) -> void:
 			_show(id, _graph.views[id])
 		if _graph.views[id].voice_panel != null:
 			_show_changer(id, _graph.views[id].voice_panel)
+		elif _graph.views[id].process_panel != null:
+			var latency: float = runner.call("noise_latency_ms")
+			_graph.views[id].process_panel.show_state(noise.state, noise.about, latency)
 
 
 func _show(id: String, view: NodeView) -> void:
@@ -500,6 +528,10 @@ func _show(id: String, view: NodeView) -> void:
 	var why_not := SoundPanel.MUTED if _model.is_muted(id) else ""
 	match _model.node_type(id):
 		"AudioFile":
+			var is_on := _recording.has(id)
+			panel.show_recording(is_on, runner.call("recorded_s", id) if is_on else 0.0, why_not)
+			if is_on:
+				why_not = SoundPanel.RECORDING
 			if why_not == "" and _files.get(id, "") == "":
 				why_not = SoundPanel.NO_FILE
 			panel.show_file(

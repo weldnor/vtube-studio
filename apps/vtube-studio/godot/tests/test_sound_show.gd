@@ -136,6 +136,43 @@ func test_voice_changer_gets_its_sample() -> void:
 		DirAccess.remove_absolute(path)
 
 
+func test_noise_removal_gets_its_amount() -> void:
+	var request := OS.get_cache_dir().path_join("vtube-noise-show-%d" % OS.get_process_id())
+	var process := Peer.new()
+	await open()
+	show_.use_noise(process.server.get_local_port(), request)
+	show_.apply(model.working)
+	await wait(0.2)
+	check(not FileAccess.file_exists(request), "no node, no process")
+	var id := model.add_node("AudioDenoise", Vector2.ZERO)
+	model.connect_ports("mic", "audio", id, "audio")
+	model.connect_ports(id, "audio", "pitch", "audio")
+	show_.apply(model.working)
+	check(await until(func() -> bool: return FileAccess.file_exists(request)), "the process is needed")
+	check(await until(func() -> bool: process.poll(); return process.stream != null), "connected")
+	process.send({"type": "hello", "role": "noise"})
+	var told := func(message: Dictionary) -> bool:
+		return await until(
+			func() -> bool:
+				process.poll()
+				return not process.controls.is_empty() and process.controls[-1] == message
+		)
+	check(await told.call({"type": "configure"}), "it gets ready")
+	check_eq(process.controls[0], {"type": "amount", "value": 1.0}, "everything by default")
+	model.set_param(id, "amount", 0.5)
+	show_.apply(model.working)
+	check(await told.call({"type": "amount", "value": 0.5}), "only the amount changes")
+	model.set_muted([id], true)
+	show_.apply(model.working)
+	check(await until(func() -> bool: return not FileAccess.file_exists(request)), "a muted node needs nothing")
+	model.set_muted([id], false)
+	show_.apply(model.working)
+	check(await until(func() -> bool: return FileAccess.file_exists(request)), "again")
+	show_.clear()
+	check(not FileAccess.file_exists(request), "the project is closed")
+	close()
+
+
 func test_monitor_sends_nothing() -> void:
 	await open({"monitor": true})
 	check(show_.sound.is_running() and show_.sound.is_monitoring, "monitor")
@@ -221,6 +258,21 @@ func test_sound_of_a_scene() -> void:
 	check(show_.sounds.voices().is_empty(), "the project is closed")
 	close()
 	DirAccess.remove_absolute(path)
+
+
+func test_an_empty_file_node_records() -> void:
+	await open()
+	var id := model.add_node("AudioFile", Vector2.ZERO)
+	check_eq(Array(model.errors), [], "a node without a file is no mistake")
+	show_.apply(model.working)
+	show_.run_sound()
+	check(show_.sound.knows(id), "the sound has the node")
+	var path := OS.get_cache_dir().path_join("vtube-empty-%d.wav" % OS.get_process_id())
+	check_eq(show_.sound.start_recording(id, path), "", "recording")
+	check(await until(func() -> bool: return show_.sound.recorded_s(id) > 0.4), "it goes on")
+	check_eq(show_.sound.stop_recording(id), path, "the file")
+	DirAccess.remove_absolute(path)
+	close()
 
 
 func test_listen_and_record_without_an_output() -> void:
