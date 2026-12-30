@@ -45,7 +45,7 @@ def test_version_without_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert version.source_version(app) == "1.2.3"
 
 
-def test_single_file_build_carries_its_version(
+def test_packaged_build_carries_its_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / version.VERSION_FILE).write_text("1.2.3+abcdef0\n", encoding="utf-8")

@@ -1,8 +1,9 @@
-"""The single-file build: Python, the Godot export and the models packed into one executable.
+"""The build for users: Python, the Godot export and the models without anything to install.
 
-PyInstaller unpacks the build into a temporary folder (`sys._MEIPASS`) on every start. The
-children are started from the same executable with `--run-module`; PyInstaller lets them reuse
-the folder of the parent instead of unpacking it again.
+The files are in `sys._MEIPASS`. On Windows and Linux it is a folder next to the installed
+executable. On macOS the build is one file, and PyInstaller unpacks it into a temporary folder on
+every start. The children are started from the same executable with `--run-module`; PyInstaller lets
+them reuse the folder of the parent instead of unpacking it again.
 """
 
 from __future__ import annotations
@@ -14,7 +15,8 @@ import sys
 from pathlib import Path
 
 RUN_MODULE = "--run-module"
-# Modules that the single-file build can run instead of `python -m <module>`.
+MUTEX = "vtube-studio-running"  # AppMutex in packaging/windows/vtube-studio.iss
+# Modules that the build can run instead of `python -m <module>`.
 MODULES = ("vtube_tracker", "vtube_output", "vtube_hotkeys", "vtube_voice", "vtube_mcp")
 
 
@@ -23,20 +25,20 @@ def frozen() -> bool:
 
 
 def bundle_dir() -> Path | None:
-    """Folder with the unpacked build, or None when running from the sources."""
+    """Folder with the files of the build, or None when running from the sources."""
     folder = getattr(sys, "_MEIPASS", None)
     return Path(folder) if frozen() and folder else None
 
 
 def python_command(module: str) -> list[str]:
-    """Command that runs `python -m <module>` here and in the single-file build."""
+    """Command that runs `python -m <module>` here and in the build."""
     if frozen():
         return [sys.executable, RUN_MODULE, module]
     return [sys.executable, "-m", module]
 
 
 def bundled_godot(folder: Path | None = None) -> Path | None:
-    """The Godot export packed into the build, made executable after unpacking."""
+    """The Godot export packed into the build, made executable if it is not."""
     folder = folder or bundle_dir()
     if folder is None:
         return None
@@ -51,6 +53,15 @@ def bundled_godot(folder: Path | None = None) -> Path | None:
                 candidate.chmod(candidate.stat().st_mode | stat.S_IXUSR)
             return candidate
     return None
+
+
+def hold_mutex() -> None:
+    """Tell the Windows installer and uninstaller that the application is running: they do not
+    replace its files then. Windows frees the mutex when the process ends."""
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.WinDLL("kernel32").CreateMutexW(None, False, MUTEX)
 
 
 def run_module(argv: list[str]) -> int:

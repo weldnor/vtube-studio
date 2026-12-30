@@ -2,6 +2,7 @@
 # CI checks, see .github/workflows/ci.yml. Needs uv; for Godot steps also `godot`, its export
 # templates and xvfb, for the native step Rust. The library of the voice effects is optional, unless
 # VTUBE_NATIVE=1: then the tests and the export fail without it.
+# VTUBE_EXPORT_SYSTEMS="linux windows" leaves macOS out of the export step.
 # Usage: apps/vtube-studio/scripts/ci.sh [python|native|godot|export ...], everything by default.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -40,27 +41,28 @@ check_godot() {
 }
 
 export_godot() {
-    local libraries=godot/addons/voice_dsp/bin
-    if [ "${VTUBE_NATIVE:-}" = 1 ]; then
-        test -s "$libraries/libvoice_dsp.linux.x86_64.so"
-        test -s "$libraries/voice_dsp.windows.x86_64.dll"
-        test -s "$libraries/libvoice_dsp.macos.universal.dylib"
-    fi
+    local system preset file library
     import_godot
-    mkdir -p godot/export/{linux,windows,macos}
-    godot --headless --path godot --export-release Linux export/linux/vtube-studio.x86_64
-    godot --headless --path godot --export-release Windows export/windows/vtube-studio.exe
-    godot --headless --path godot --export-release macOS export/macos/vtube-studio.zip
-    # Godot may report success without writing the file.
-    test -s godot/export/linux/vtube-studio.x86_64
-    test -s godot/export/windows/vtube-studio.exe
-    test -s godot/export/macos/vtube-studio.zip
-    if [ "${VTUBE_NATIVE:-}" = 1 ]; then
-        test -s godot/export/linux/libvoice_dsp.linux.x86_64.so
-        test -s godot/export/windows/voice_dsp.windows.x86_64.dll
-        # Not `grep -q`: it would stop unzip early, which is an error with pipefail.
-        unzip -l godot/export/macos/vtube-studio.zip | grep libvoice_dsp.macos.universal.dylib
-    fi
+    for system in ${VTUBE_EXPORT_SYSTEMS:-linux windows macos}; do
+        case "$system" in
+            linux) preset=Linux file=vtube-studio.x86_64 library=libvoice_dsp.linux.x86_64.so ;;
+            windows) preset=Windows file=vtube-studio.exe library=voice_dsp.windows.x86_64.dll ;;
+            macos) preset=macOS file=vtube-studio.zip library=libvoice_dsp.macos.universal.dylib ;;
+            *) echo "unknown system: $system" >&2; exit 2 ;;
+        esac
+        [ "${VTUBE_NATIVE:-}" != 1 ] || test -s "godot/addons/voice_dsp/bin/$library"
+        mkdir -p "godot/export/$system"
+        godot --headless --path godot --export-release "$preset" "export/$system/$file"
+        # Godot may report success without writing the file.
+        test -s "godot/export/$system/$file"
+        [ "${VTUBE_NATIVE:-}" = 1 ] || continue
+        if [ "$system" = macos ]; then
+            # Not `grep -q`: it would stop unzip early, which is an error with pipefail.
+            unzip -l "godot/export/$system/$file" | grep "$library"
+        else
+            test -s "godot/export/$system/$library"
+        fi
+    done
 }
 
 for step in "${@:-all}"; do

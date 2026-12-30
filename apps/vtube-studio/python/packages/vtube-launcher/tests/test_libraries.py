@@ -30,3 +30,15 @@ def test_only_missing_libraries_come_from_the_build(
     assert godot is not None
     assert python["LD_LIBRARY_PATH"] == f"{tmp_path}:{used}"
     assert godot["LD_LIBRARY_PATH"] == str(used)
+
+
+@linux_only
+def test_a_library_installed_later_replaces_the_one_of_the_build(tmp_path: Path) -> None:
+    reserve = tmp_path / "libraries"
+    reserve.mkdir()
+    (reserve / "libc.so.6").write_bytes(b"")
+    used = tmp_path / "libraries-used"
+    used.mkdir()
+    (used / "libc.so.6").symlink_to(reserve / "libc.so.6")  # it was missing at the last start
+    assert libraries.use_missing(tmp_path) is None
+    assert list(used.iterdir()) == []

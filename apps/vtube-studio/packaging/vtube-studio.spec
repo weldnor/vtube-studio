@@ -1,4 +1,5 @@
-# PyInstaller: vtube-studio in one executable. Run it through scripts/build_binary.sh, which
+# PyInstaller: vtube-studio with its own Python. On Windows and Linux it is a folder that the
+# installer carries, on macOS one executable. Run it through scripts/build_binary.sh, which
 # first puts the Godot export and the MediaPipe models into build/bundle.
 # ruff: noqa: F821  (Analysis, PYZ, EXE and SPECPATH come from PyInstaller)
 
@@ -86,17 +87,24 @@ analysis = Analysis(
     noarchive=False,
 )
 pyz = PYZ(analysis.pure)
+name = os.environ.get("VTUBE_BINARY_NAME", "vtube-studio")
+single_file = sys.platform == "darwin"
 exe = EXE(
     pyz,
     analysis.scripts,
-    analysis.binaries,
-    analysis.datas,
+    *([analysis.binaries, analysis.datas] if single_file else []),
     [],
-    name=os.environ.get("VTUBE_BINARY_NAME", "vtube-studio"),
+    exclude_binaries=not single_file,
+    name=name if single_file else "vtube-studio",
     console=True,
+    # Started from the menu, the application shows no console; in a terminal it prints as usual.
+    hide_console="hide-early" if sys.platform == "win32" else None,
+    icon=str(APP / "packaging" / "icon.ico") if sys.platform == "win32" else None,
     version=windows_version_info() if sys.platform == "win32" else None,
     upx=False,
     strip=False,
     # Unpacking into the user's temporary folder; children started from the executable reuse it.
     runtime_tmpdir=None,
 )
+if not single_file:
+    COLLECT(exe, analysis.binaries, analysis.datas, name=name, upx=False, strip=False)

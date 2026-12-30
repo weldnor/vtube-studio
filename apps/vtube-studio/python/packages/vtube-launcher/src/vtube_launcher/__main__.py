@@ -22,13 +22,13 @@ from .version import app_version
 
 log = logging.getLogger("vtube.launcher")
 
-# The single-file build carries the example projects next to its Python modules.
+# The packaged build carries the example projects next to its Python modules.
 APP_ROOT = bundle.bundle_dir() or Path(__file__).resolve().parents[5]
 EXIT_BAD_PROJECT = 2  # the same code in godot/main.gd
 
 
 def find_godot(explicit: str | None) -> str | None:
-    """The Godot executable: --godot, the export in the single-file build, $GODOT, then PATH."""
+    """The Godot executable: --godot, the export in the packaged build, $GODOT, then PATH."""
     if explicit:
         return shutil.which(explicit)
     # Before $GODOT: the build has no sources of the Godot project to open with another Godot.

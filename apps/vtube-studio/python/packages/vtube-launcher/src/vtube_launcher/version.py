@@ -1,6 +1,6 @@
 """Version of the application: the number from godot/project.godot and the commit it is built from.
 
-It looks like `0.1.0+a021223`, or `0.1.0+a021223-dirty` with uncommitted changes. The single-file
+It looks like `0.1.0+a021223`, or `0.1.0+a021223-dirty` with uncommitted changes. The packaged
 build has neither the sources nor git, so scripts/build_binary.sh writes the version into it.
 """
 

@@ -32,7 +32,7 @@ GESTURE_RECOGNIZER = (
     "97952348cf6a6a4915c2ea1496b4b37ebabc50cbbf80571435643c455f2b0482",
 )
 
-# Every model above; the single-file build packs them all, see scripts/build_binary.sh.
+# Every model above; the packaged build packs them all, see scripts/build_binary.sh.
 ALL = (SEGMENTER, SEGMENTER_CHECK, FACE_LANDMARKER, GESTURE_RECOGNIZER)
 
 # Pauses before the next attempts: servers answer 503 when busy, networks drop for a moment.
@@ -61,7 +61,7 @@ def fetch(model: tuple[str, str]) -> bytes:
 
 
 def bundled_models_dir() -> Path | None:
-    """Models packed into the single-file build, see scripts/build_binary.sh."""
+    """Models packed into the packaged build, see scripts/build_binary.sh."""
     folder = getattr(sys, "_MEIPASS", None)
     return Path(folder) / "models" if getattr(sys, "frozen", False) and folder else None
 

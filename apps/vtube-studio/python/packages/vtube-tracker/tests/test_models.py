@@ -53,7 +53,7 @@ def test_gives_up_after_the_last_attempt(answers: list[Any]) -> None:
     assert not answers
 
 
-def test_single_file_build_uses_its_own_models(
+def test_packaged_build_uses_its_own_models(
     answers: list[Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bundle = tmp_path / "bundle"

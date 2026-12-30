@@ -1,15 +1,31 @@
 name: Release build
 
-# Single-file executables for Windows, macOS and Linux. Runs only on a version tag or by hand,
-# not on every pull request: three systems cost many Actions minutes. A tag publishes the builds
-# as a GitHub release; a run by hand only leaves them in the artifacts of the run.
+# Installers for Windows and Linux and a single-file executable for macOS. Runs on a version tag
+# or by hand, and on a pull request only if it changes the packaging (without macOS): three systems
+# cost many Actions minutes. A tag publishes the builds as a GitHub release; other runs only leave them
+# in the artifacts of the run.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Build for macOS too (its machines may be long to wait for)
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - apps/vtube-studio/packaging/**
+      - apps/vtube-studio/scripts/build_binary.sh
+      - apps/vtube-studio/scripts/test_installer.sh
 
 permissions:
   contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GODOT_VERSION: 4.7.2
@@ -22,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: ${{ fromJSON((github.event_name == 'push' || inputs.macos) && '["ubuntu-24.04", "windows-latest", "macos-latest"]' || '["ubuntu-24.04", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -88,20 +104,22 @@ jobs:
           unzip -q -j templates.zip -d "$templates" templates/version.txt templates/macos.zip \
             templates/linux_release.x86_64 templates/windows_release_x86_64.exe
       - run: echo "$HOME/godot-bin" >> "$GITHUB_PATH"
-      # Godot exports for all three systems from Linux.
+      # Godot exports for all the systems from Linux.
       - run: apps/vtube-studio/scripts/ci.sh export
+        env:
+          VTUBE_EXPORT_SYSTEMS: ${{ (github.event_name == 'push' || inputs.macos) && 'linux windows macos' || 'linux windows' }}
       - uses: actions/upload-artifact@v4
         with:
           name: godot-export
           path: apps/vtube-studio/godot/export/
           retention-days: 7
 
-  binary:
+  build:
     needs: export
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: ${{ fromJSON((github.event_name == 'push' || inputs.macos) && '["ubuntu-24.04", "windows-latest", "macos-latest"]' || '["ubuntu-24.04", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -125,27 +143,33 @@ jobs:
             libwayland-egl1 libxkbcommon0
       # PyInstaller builds only for the system it runs on.
       - run: apps/vtube-studio/scripts/build_binary.sh
-      - name: Check the build on a system without any of its libraries
+      - name: Check the installer on a system without any of its libraries
         if: runner.os == 'Linux'
         run: |
           docker run --rm -v "$PWD/apps/vtube-studio/dist:/dist:ro" ubuntu:24.04 \
-            /dist/vtube-studio-linux-x86_64 --check
-      - name: Check that the build installs the virtual camera
+            sh -c 'sh /dist/vtube-studio-linux-x86_64.run && ~/.local/bin/vtube-studio --check'
+      - name: Install, update and remove the application
+        if: runner.os != 'macOS'
+        run: apps/vtube-studio/scripts/test_installer.sh
+      - name: Check that the application installs the virtual camera
         if: runner.os == 'Windows'
         run: |
-          binary=apps/vtube-studio/dist/vtube-studio-windows-x86_64.exe
+          binary=apps/vtube-studio/dist/vtube-studio-windows-x86_64/vtube-studio.exe
           "$binary" --run-module vtube_output --install
           "$binary" --run-module vtube_output --check
       - uses: actions/upload-artifact@v4
         with:
           name: vtube-studio-${{ runner.os }}
-          path: apps/vtube-studio/dist/vtube-studio-*
+          path: |
+            apps/vtube-studio/dist/vtube-studio-*-setup.exe
+            apps/vtube-studio/dist/vtube-studio-*.run
+            apps/vtube-studio/dist/vtube-studio-macos-*
           if-no-files-found: error
           retention-days: 30
 
   # Runs only when all three systems are built, so a release is never incomplete.
   release:
-    needs: binary
+    needs: build
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -168,4 +192,4 @@ jobs:
           docs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs"
           gh release create "$GITHUB_REF_NAME" vtube-studio-* SHA256SUMS \
             --verify-tag --title "vtube-studio $GITHUB_REF_NAME" --generate-notes \
-            --notes "Download the file for your system. [First start]($docs/building.md#download) and [virtual camera setup]($docs/installation.md#2-set-up-the-virtual-camera)."
+            --notes "Download the file for your system. [First start]($docs/installation.md#install-with-the-installer) and [virtual camera setup]($docs/installation.md#2-set-up-the-virtual-camera)."

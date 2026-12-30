@@ -1,5 +1,31 @@
 # Installation
 
+There are two ways: the installer for Windows and Linux, or [running from the source code](#requirements) on any system.
+
+## Install with the installer
+
+You need only a webcam and a graphics card with a current driver. The installer works for the current user, without administrator rights.
+It is on the [releases page](https://github.com/weldnor/vtube-studio/releases), with the checksums in `SHA256SUMS`; you can also [build it](building.md).
+
+| | Windows 10 and 11 | Linux, x86-64 |
+|---|---|---|
+| Install | run `vtube-studio-windows-x86_64-setup.exe`; if SmartScreen warns, "More info" and "Run anyway" | `sh vtube-studio-linux-x86_64.run` |
+| Start | "vtube-studio" in the Start menu | "vtube-studio" in the menu of applications, or `~/.local/bin/vtube-studio` |
+| Update | run the installer of the new version | the same |
+| Remove | Settings → Apps → Installed apps → vtube-studio → Uninstall | "Uninstall vtube-studio" in the menu, or `~/.local/opt/vtube-studio/uninstall.sh` |
+| Folder | `%LOCALAPPDATA%\Programs\vtube-studio` | `~/.local/opt/vtube-studio` |
+
+Close the application before you update or remove it. When removing, you are asked whether to delete the settings, the downloaded models
+and the unsaved copies of projects too; by default they stay. Your saved projects are never deleted. The virtual camera and the virtual
+microphone are separate programs and stay installed.
+
+- **Virtual camera:** if there is none, turn on "Virtual camera" and press "Install" on the card with the error. The application downloads
+  OBS Studio (Windows, macOS) or installs `v4l2loopback` with `apt` (Ubuntu, Debian) and asks for the rights of an administrator. On macOS you
+  also have to allow the camera extension in System Settings. Other Linux distributions need [their own package](#2-set-up-the-virtual-camera).
+- **Linux:** glibc 2.39 or newer is needed (Ubuntu 24.04, Debian 13, Fedora 40) and a driver of the graphics card with Vulkan.
+- **macOS** (Apple Silicon) has no installer, `vtube-studio-macos-arm64` is the application itself. It is not signed, allow it to run once in
+  the terminal: `chmod +x vtube-studio-macos-arm64 && xattr -d com.apple.quarantine vtube-studio-macos-arm64`.
+
 ## Requirements
 
 | | Windows | macOS | Linux |
@@ -16,8 +42,6 @@ On every system you also need:
 - **[Godot 4.7](https://godotengine.org/download/archive/4.7.2-stable/)**, the standard build, not .NET. The project is made for 4.7, other versions are not checked.
 - **[Git](https://git-scm.com/)** to get the code.
 - **About 1 GB of disk space** and a network connection for the installation and the first start.
-
-A [single-file build](building.md#download) needs only the webcam and the graphics card, it can install the virtual camera itself.
 
 ## 1. Install the programs
 
@@ -116,4 +140,4 @@ If something is wrong:
 - **The virtual microphone does not turn on:** its error in the "Outputs" list names what to install. After installing VB-CABLE or BlackHole, restart the computer.
 - **The camera does not open:** close other programs that use it. `uv run vtube-tracker --list-cameras` shows the cameras.
 
-To update, run `git pull` and start the application again.
+To update the source code, run `git pull` and start the application again.

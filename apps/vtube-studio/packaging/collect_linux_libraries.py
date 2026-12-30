@@ -1,4 +1,4 @@
-"""Copies the system libraries that a Linux desktop may lack into a folder of the single-file build.
+"""Copies the system libraries that a Linux desktop may lack into a folder of the packaged build.
 
 They are a reserve: the launcher uses only those that the computer does not have, see
 vtube_launcher/libraries.py. Usage: collect_linux_libraries.py <folder>

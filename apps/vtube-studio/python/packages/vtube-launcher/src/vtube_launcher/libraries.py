@@ -1,4 +1,4 @@
-"""System libraries on Linux for the children of the single-file build.
+"""System libraries on Linux for the children of the packaged build.
 
 The build carries a reserve of libraries that a computer may lack. A library of the system always
 wins, because the drivers of the graphics card are made for it, so only the missing ones are used.
@@ -45,14 +45,19 @@ def use_missing(folder: Path) -> Path | None:
     available = system_libraries()
     reserve = folder / RESERVE
     missing = [path for path in sorted(reserve.glob("*.so*")) if path.name not in available]
+    used = folder / f"{RESERVE}-used"
+    # The folder stays between the starts, and the user may have installed a library since the last.
+    for link in used.glob("*.so*"):
+        if link.name in available:
+            link.unlink(missing_ok=True)
     if not missing:
         return None
     log.info("from the build, not from the system: %s", ", ".join(path.name for path in missing))
-    used = folder / f"{RESERVE}-used"
     used.mkdir(exist_ok=True)
     for path in missing:
         link = used / path.name
         if not link.exists():
+            link.unlink(missing_ok=True)  # a link to a folder that is gone
             link.symlink_to(path)
     return used
 
