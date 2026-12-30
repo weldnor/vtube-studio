@@ -111,6 +111,10 @@ class Server:
                 engine.close()
 
     def close(self) -> None:
+        try:
+            self._listener.shutdown(socket.SHUT_RDWR)  # on Linux close() does not wake accept()
+        except OSError:  # not connected: Windows and macOS, where close() is enough
+            pass
         self._listener.close()
         if client := self._client:
             try:
